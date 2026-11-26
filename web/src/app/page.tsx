@@ -1,0 +1,257 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Check, Copy, GraduationCap, Keyboard, Lock, Users, Video } from "lucide-react";
+import { meetingLink, generateRoomSecret, rememberMeetingSecrets } from "@/crypto/keys";
+
+type Kind = "lecture" | "meeting";
+
+interface Created {
+  room: string;
+  title: string;
+  kind: Kind;
+  inviteLink: string;
+  hostLink: string;
+}
+
+const KINDS: { value: Kind; label: string; hint: string; icon: typeof Users }[] = [
+  {
+    value: "meeting",
+    label: "Meeting",
+    hint: "Faculty meetings, committees, discussions. Everyone can talk and share their screen.",
+    icon: Users,
+  },
+  {
+    value: "lecture",
+    label: "Lecture / class",
+    hint: "One main speaker, many listeners. Waiting room on, only you can share your screen.",
+    icon: GraduationCap,
+  },
+];
+
+export default function Home() {
+  const router = useRouter();
+  const [title, setTitle] = useState("");
+  const [kind, setKind] = useState<Kind>("meeting");
+  const [waitingRoom, setWaitingRoom] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<Created | null>(null);
+  const [joinText, setJoinText] = useState("");
+
+  function pickKind(k: Kind) {
+    setKind(k);
+    setWaitingRoom(k === "lecture"); // sensible default per type; can still be changed
+  }
+
+  async function createMeeting(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/meetings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, kind, waitingRoom }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not create the meeting.");
+      // The meeting key is generated HERE, in the host's browser. No server ever sees it.
+      const secret = generateRoomSecret();
+      rememberMeetingSecrets(data.room, { secret, hostKey: data.hostKey });
+      setCreated({
+        room: data.room,
+        title: data.title,
+        kind: data.kind,
+        inviteLink: meetingLink(data.room, secret),
+        hostLink: meetingLink(data.room, secret, data.hostKey),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function joinByLink(e: FormEvent) {
+    e.preventDefault();
+    const text = joinText.trim();
+    try {
+      const url = new URL(text);
+      if (url.pathname.startsWith("/m/")) {
+        window.location.href = url.pathname + url.hash; // keep #key, stay on this server
+        return;
+      }
+    } catch {}
+    const code = text.toLowerCase().replace(/[^a-z-]/g, "");
+    if (/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(code)) router.push(`/m/${code}`);
+    else setError("Paste the full invite link, or a meeting code like abc-defg-hij.");
+  }
+
+  return (
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6 sm:px-6">
+      <header className="flex items-center gap-2 text-lg font-semibold">
+        <span className="grid size-8 place-items-center rounded-lg bg-brand text-white">
+          <Video size={18} />
+        </span>
+        Secure Call
+      </header>
+
+      <section className="grid flex-1 items-center gap-10 py-10 md:grid-cols-2">
+        <div className="space-y-6">
+          <h1 className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
+            Meetings and classes,
+            <br />
+            privately.
+          </h1>
+          <p className="max-w-md text-lg text-muted">
+            Video, audio, screen sharing and chat are end-to-end encrypted in your browser. Not even the server can see
+            or hear what is said.
+          </p>
+
+          {!created && (
+            <form onSubmit={joinByLink} className="flex max-w-md gap-2">
+              <label className="flex flex-1 items-center gap-2 rounded-xl border border-line bg-surface px-3 focus-within:border-brand">
+                <Keyboard size={18} className="text-muted" />
+                <input
+                  value={joinText}
+                  onChange={(e) => setJoinText(e.target.value)}
+                  placeholder="Paste invite link or code"
+                  className="min-w-0 flex-1 bg-transparent py-3 outline-none"
+                  aria-label="Invite link or meeting code"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={!joinText.trim()}
+                className="rounded-xl px-4 font-medium text-brand hover:bg-brand-soft disabled:text-slate-400 disabled:hover:bg-transparent"
+              >
+                Join
+              </button>
+            </form>
+          )}
+        </div>
+
+        <div className="rounded-3xl border border-line bg-surface p-6 shadow-sm">
+          {!created ? (
+            <form onSubmit={createMeeting} className="space-y-5">
+              <div>
+                <h2 className="text-xl font-semibold">Start a meeting</h2>
+                <p className="text-sm text-muted">You&apos;ll be the host and get a link to share.</p>
+              </div>
+
+              <fieldset className="grid grid-cols-2 gap-2">
+                <legend className="sr-only">Type</legend>
+                {KINDS.map((k) => (
+                  <button
+                    key={k.value}
+                    type="button"
+                    onClick={() => pickKind(k.value)}
+                    aria-pressed={kind === k.value}
+                    className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
+                      kind === k.value ? "border-brand bg-brand-soft text-brand" : "border-line hover:bg-slate-50"
+                    }`}
+                  >
+                    <k.icon size={18} /> {k.label}
+                  </button>
+                ))}
+              </fieldset>
+              <p className="-mt-2 text-xs text-muted">{KINDS.find((k) => k.value === kind)?.hint}</p>
+
+              <label className="block space-y-1">
+                <span className="text-sm font-medium">Name</span>
+                <input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={kind === "lecture" ? "e.g. Computer Networks · Lecture 12" : "e.g. Department faculty meeting"}
+                  maxLength={80}
+                  className="w-full rounded-xl border border-line px-3 py-2.5 outline-none focus:border-brand"
+                />
+              </label>
+              <label className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={waitingRoom}
+                  onChange={(e) => setWaitingRoom(e.target.checked)}
+                  className="mt-1 size-4 accent-brand"
+                />
+                <span>
+                  <span className="block text-sm font-medium">Waiting room</span>
+                  <span className="block text-sm text-muted">People wait until you let them in.</span>
+                </span>
+              </label>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full rounded-xl bg-brand py-3 font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+              >
+                {busy ? "Creating…" : "Create meeting"}
+              </button>
+            </form>
+          ) : (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-xl font-semibold">{created.title}</h2>
+                <p className="text-sm text-muted">
+                  {created.kind === "lecture" ? "Lecture" : "Meeting"} · <span className="font-mono">{created.room}</span>
+                </p>
+              </div>
+              <CopyField
+                label="Invite link"
+                hint="Share this with participants (email, LMS, WhatsApp group)."
+                value={created.inviteLink}
+              />
+              <CopyField
+                label="Your host link"
+                hint="Keep this private. Anyone with it can manage the meeting."
+                value={created.hostLink}
+                warn
+              />
+              <button
+                onClick={() => (window.location.href = created.hostLink)}
+                className="w-full rounded-xl bg-brand py-3 font-medium text-white hover:bg-blue-700"
+              >
+                Enter meeting
+              </button>
+            </div>
+          )}
+          {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
+        </div>
+      </section>
+
+      <footer className="flex items-center gap-2 text-sm text-muted">
+        <Lock size={14} /> The meeting key lives only in the invite link and in participants&apos; browsers.
+      </footer>
+    </main>
+  );
+}
+
+function CopyField({ label, hint, value, warn }: { label: string; hint: string; value: string; warn?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {}
+  }
+  return (
+    <div className="space-y-1">
+      <span className="text-sm font-medium">{label}</span>
+      <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${warn ? "border-amber-300 bg-amber-50" : "border-line bg-canvas"}`}>
+        <input
+          readOnly
+          value={value}
+          onFocus={(e) => e.target.select()}
+          aria-label={label}
+          className="min-w-0 flex-1 bg-transparent font-mono text-xs outline-none"
+        />
+        <button onClick={copy} className="rounded-lg p-1.5 text-muted hover:bg-white hover:text-ink" aria-label={`Copy ${label}`}>
+          {copied ? <Check size={16} className="text-green-600" /> : <Copy size={16} />}
+        </button>
+      </div>
+      <p className={`text-xs ${warn ? "text-amber-700" : "text-muted"}`}>{hint}</p>
+    </div>
+  );
+}

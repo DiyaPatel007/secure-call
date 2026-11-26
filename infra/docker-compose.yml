@@ -1,0 +1,13 @@
+# LOCAL DEVELOPMENT: only the LiveKit SFU runs in Docker.
+# The web app runs with `npm run dev` in web/. For the college server, use docker-compose.prod.yml.
+services:
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    command: --config /etc/livekit.yaml
+    restart: unless-stopped
+    ports:
+      - "7880:7880" #      signaling (WebSocket) + server API
+      - "7881:7881" #      media over TCP (fallback)
+      - "7882:7882/udp" #  media over UDP, shared by all participants
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro

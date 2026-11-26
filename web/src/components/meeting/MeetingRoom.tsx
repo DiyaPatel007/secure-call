@@ -1,0 +1,94 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Loader2, LogOut } from "lucide-react";
+import { useMeeting } from "@/hooks/useMeeting";
+import { meetingLink, readMeetingSecrets, type MeetingSecrets } from "@/crypto/keys";
+import type { E2EEMode } from "@/crypto/protocol";
+import { PreJoin, type PreJoinResult } from "./PreJoin";
+import { CallView } from "./CallView";
+
+const MODES: E2EEMode[] = ["aes-gcm", "xchacha20", "passthrough", "off", "eavesdropper"];
+
+export function MeetingRoom({ roomCode }: { roomCode: string }) {
+  const meeting = useMeeting(roomCode);
+  const cls = meeting; // short alias used below
+  const [secrets, setSecrets] = useState<MeetingSecrets | null>(null);
+  const [testPattern, setTestPattern] = useState(false);
+  const [mode, setMode] = useState<E2EEMode>("aes-gcm");
+  const [last, setLast] = useState<PreJoinResult | null>(null);
+
+  useEffect(() => {
+    const s = readMeetingSecrets(roomCode);
+    const q = new URLSearchParams(window.location.search);
+    const m = q.get("mode") as E2EEMode | null;
+    queueMicrotask(() => {
+      setSecrets(s);
+      setTestPattern(q.get("test") === "1");
+      if (m && MODES.includes(m)) setMode(m);
+    });
+  }, [roomCode]);
+
+  if (!secrets) return null; // reading the URL fragment (one frame)
+
+  const join = (r: PreJoinResult) => {
+    setLast(r);
+    void cls.join({ ...r, hostKey: secrets.hostKey, testPattern, mode });
+  };
+  const secret = secrets.secret ?? last?.secret ?? "";
+  const inviteLink = secret ? meetingLink(roomCode, secret) : "";
+  const hostLink = cls.isHostUser && secrets.hostKey && secret ? meetingLink(roomCode, secret, secrets.hostKey) : undefined;
+
+  if ((cls.status === "connected" || cls.status === "reconnecting") && cls.room) {
+    return <CallView cls={cls} roomCode={roomCode} inviteLink={inviteLink} hostLink={hostLink} testPattern={testPattern} />;
+  }
+
+  if (cls.status === "waiting") {
+    return (
+      <Centered>
+        <Loader2 size={32} className="animate-spin text-brand" />
+        <h1 className="text-2xl font-semibold">Asking to join…</h1>
+        <p className="text-muted">You&apos;ll join the meeting when the host lets you in.</p>
+        <button onClick={cls.leave} className="rounded-full border border-line px-5 py-2 text-sm hover:bg-white">
+          Cancel
+        </button>
+      </Centered>
+    );
+  }
+
+  if (cls.status === "ended") {
+    return (
+      <Centered>
+        <LogOut size={32} className="text-muted" />
+        <h1 className="text-2xl font-semibold">{cls.error ?? "You left the meeting."}</h1>
+        <div className="flex gap-3">
+          {last && (
+            <button onClick={() => join(last)} className="rounded-full border border-line px-5 py-2 text-sm hover:bg-white">
+              Rejoin
+            </button>
+          )}
+          <Link href="/" className="rounded-full bg-brand px-5 py-2 text-sm text-white hover:bg-blue-700">
+            Return to home screen
+          </Link>
+        </div>
+      </Centered>
+    );
+  }
+
+  return (
+    <PreJoin
+      room={roomCode}
+      isHostLink={!!secrets.hostKey}
+      secret={secrets.secret}
+      testPattern={testPattern}
+      busy={cls.status === "connecting"}
+      error={cls.status === "error" ? cls.error : null}
+      onJoin={join}
+    />
+  );
+}
+
+function Centered({ children }: { children: React.ReactNode }) {
+  return <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">{children}</main>;
+}

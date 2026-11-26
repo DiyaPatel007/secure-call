@@ -1,0 +1,28 @@
+# Caddy: HTTPS for the whole app on ONE domain.
+# DOMAIN comes from infra/.env, e.g. meet.college.edu
+{$DOMAIN} {
+	# --- Certificates ---------------------------------------------------------
+	# Default: Caddy gets a free Let's Encrypt certificate automatically.
+	#   Needs: the domain points to this server AND ports 80/443 are reachable from the internet.
+	# If the college provides certificate files instead, put them in infra/certs/ and use:
+	#   tls /certs/fullchain.pem /certs/privkey.pem
+	# For a campus-only server with no public DNS, Caddy's own CA works for testing:
+	#   tls internal
+
+	encode zstd gzip
+
+	# LiveKit signaling (WebSocket) and its server API.
+	@livekit path /rtc /rtc/* /twirp/*
+	reverse_proxy @livekit livekit:7880
+
+	# Everything else: the Next.js app and its /api routes.
+	reverse_proxy web:3000
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self)"
+		-Server
+	}
+}

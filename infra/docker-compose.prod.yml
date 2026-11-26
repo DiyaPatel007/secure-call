@@ -1,0 +1,55 @@
+# PRODUCTION: everything on one server, behind one domain with HTTPS.
+#
+#   browser ──https/wss :443──▶ caddy ─┬─ /rtc, /twirp ─▶ livekit:7880   (signaling)
+#                                       └─ everything else ▶ web:3000     (app + API)
+#   browser ──media UDP :7882 / TCP :7881 / TURN :3478 (+30000-30100)──▶ livekit   (encrypted media)
+#
+# Usage (on the server, in this folder):
+#   cp .env.prod.example .env            # then edit it
+#   cp livekit.prod.example.yaml livekit.prod.yaml   # then set the domain
+#   docker compose -f docker-compose.prod.yml up -d --build
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80" #   HTTP -> HTTPS redirect and certificate checks
+      - "443:443" # the app, the API and LiveKit signaling
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro # only needed if the college gives you certificate files
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web, livekit]
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    environment:
+      # API key and secret come from .env, not from the YAML file.
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+    ports:
+      - "7881:7881" #      media over TCP (fallback)
+      - "7882:7882/udp" #  media over UDP (main path, shared by all participants)
+      - "3478:3478/udp" #  built-in TURN relay for strict NATs
+      - "30000-30100:30000-30100/udp" # TURN relay ports
+    volumes:
+      - ./livekit.prod.yaml:/etc/livekit.yaml:ro
+
+  web:
+    build: ../web
+    restart: unless-stopped
+    environment:
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+      LIVEKIT_API_URL: http://livekit:7880 # internal Docker network
+      LIVEKIT_PUBLIC_URL: "" #               empty = wss://<same domain>
+      HOST_KEY_SECRET: ${HOST_KEY_SECRET}
+      MAX_PARTICIPANTS: ${MAX_PARTICIPANTS:-400}
+
+volumes:
+  caddy_data:
+  caddy_config:

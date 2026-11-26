@@ -1,0 +1,22 @@
+# LiveKit settings for LOCAL DEVELOPMENT. For a server, see livekit.prod.example.yaml.
+port: 7880
+
+rtc:
+  # Media for ALL participants shares these two ports (LiveKit multiplexes them),
+  # so a 350-person class needs no port range and the firewall stays simple.
+  tcp_port: 7881 # fallback when UDP is blocked
+  udp_port: 7882 # main media port
+  use_external_ip: false
+  node_ip: 127.0.0.1
+
+room:
+  # Rooms are created only by our API (POST /api/classes), never by a token on its own.
+  auto_create: false
+  max_participants: 400
+  empty_timeout: 300
+
+keys:
+  devkey: dev-only-secret-change-me-before-deploying-0001
+
+logging:
+  level: info

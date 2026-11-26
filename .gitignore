@@ -1,0 +1,28 @@
+# dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+
+# local environment files (real secrets live here, never commit them)
+.env
+.env.local
+.env.*.local
+
+# server-specific files created during deployment
+infra/livekit.prod.yaml
+infra/certs/
+
+# LaTeX build files (the PDFs themselves are kept)
+*.aux
+*.toc
+*.out
+*.nav
+*.snm
+*.synctex.gz
+
+# misc
+*.log
+.DS_Store
+Thumbs.db

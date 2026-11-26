@@ -1,0 +1,216 @@
+% Defense presentation. Compile with:  pdflatex main.tex  (twice), or upload this folder to Overleaf.
+\documentclass[aspectratio=169,11pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme{default}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\setbeamertemplate{navigation symbols}{}
+
+\title[Secure Call]{Secure Call: End-to-End Encrypted Meetings and Classes over an SFU}
+\subtitle{Insertable Streams, Web Workers and WebAssembly, for 300+ participants}
+\author[Team]{Member 1 \and Member 2 \and Member 3}
+\institute{Semester 7 -- BMP}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Outline}
+  \tableofcontents
+\end{frame}
+
+% --------------------------------------------------------------
+\section{Problem}
+
+\begin{frame}{Why group calls are not private}
+  \begin{itemize}
+    \item WebRTC encrypts media \textbf{hop by hop} (DTLS-SRTP).
+    \item Group calls need an \textbf{SFU}: each participant uploads once, the server forwards.
+    \item To forward, a normal SFU \textbf{decrypts} the transport layer, so the server sees all audio and video.
+    \item The operator, the cloud provider, or an attacker on the server can watch or record.
+  \end{itemize}
+  \vspace{0.5em}
+  \begin{block}{Goal}
+    Keep the scalability of an SFU, but make the server forward only bytes it \emph{cannot read}.
+  \end{block}
+\end{frame}
+
+% --------------------------------------------------------------
+\section{Design}
+
+\begin{frame}{Architecture}
+  \centering
+  \begin{tikzpicture}[node distance=1.2cm and 1.6cm, box/.style={draw, rounded corners, minimum width=2.8cm, minimum height=1cm, align=center, font=\small}, >=Stealth]
+    \node[box, fill=green!15] (a) {Alice's browser\\encoder $\rightarrow$ \textbf{worker: encrypt}};
+    \node[box, fill=orange!15, right=of a] (s) {LiveKit SFU\\forwards ciphertext};
+    \node[box, fill=green!15, right=of s] (b) {Bob's browser\\\textbf{worker: decrypt} $\rightarrow$ decoder};
+    \node[box, below=1.4cm of s] (t) {Next.js API (Node)\\tokens, roles, no keys};
+    \draw[->, thick] (a) -- node[above, font=\scriptsize]{SRTP(E2EE)} (s);
+    \draw[->, thick] (s) -- node[above, font=\scriptsize]{SRTP(E2EE)} (b);
+    \draw[->, dashed] (a) |- (t);
+    \draw[->, dashed] (b) |- (t);
+    \draw[->, very thick, blue, bend left=35] (a.north) to node[above, font=\scriptsize]{room key via invite link (out of band)} (b.north);
+  \end{tikzpicture}
+  \vspace{0.3em}
+  \small Next.js (UI + Node.js API) $\cdot$ LiveKit with built-in TURN $\cdot$ Caddy HTTPS $\cdot$ all in Docker
+\end{frame}
+
+\begin{frame}{Frame interception with \texttt{RTCRtpScriptTransform}}
+  \begin{itemize}
+    \item The browser hands every \textbf{encoded frame} (after the encoder, before packetisation) to a \textbf{Web Worker}.
+    \item The worker encrypts it and returns it; packetisation and SRTP continue as usual.
+    \item Off the main thread: the UI never stutters because of crypto.
+  \end{itemize}
+  \vspace{0.5em}
+  \begin{block}{Encrypted frame layout}
+    \texttt{[clear header][ciphertext + 16 B tag][nonce][keyIndex][cipherId]}
+  \end{block}
+  \begin{itemize}
+    \item Clear header: 10 B (VP8 keyframe), 3 B (VP8 delta), 1 B (Opus). The SFU needs it, and it is authenticated as AAD.
+    \item Ciphers: AES-256-GCM (WebCrypto) and XChaCha20-Poly1305 (libsodium compiled to WASM).
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Out-of-band key exchange}
+  \begin{enumerate}
+    \item Creator generates a random 128-bit secret.
+    \item Invite link: \texttt{https://app/?room=R\#key=SECRET}. The URL \textbf{fragment} is never sent to any server.
+    \item Everyone derives the key: PBKDF2-SHA256(secret, room, 310\,000 rounds).
+    \item Everyone sees a 12-digit \textbf{safety code} (hash of the key). Comparing it aloud detects a swapped key.
+  \end{enumerate}
+  \vspace{0.3em}
+  Late joiners hold the same room key and start decoding at the next keyframe.
+\end{frame}
+
+\begin{frame}{An engineering finding: transform timing}
+  \begin{alertblock}{Chrome silently ignores a transform attached after negotiation}
+    Frames then \textbf{bypass} the worker, so a call labelled ``encrypted'' would send plain video.
+  \end{alertblock}
+  \begin{center}
+  \begin{tabular}{lrr}
+    \toprule
+    Frames through worker (3 s) & attached early & attached late \\
+    \midrule
+    Sender   & 134 & 0 \\
+    Receiver & 156 & 0 \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  Fix: attach on \texttt{LocalSenderCreated} and in the \texttt{track} event, exactly once per sender/receiver;
+  disable LiveKit's pre-negotiated single-connection slots. Per-stream frame counters make any bypass visible.
+\end{frame}
+
+% --------------------------------------------------------------
+\section{Results}
+
+\begin{frame}{Encrypted call and diagnostics}
+  \centering
+  \includegraphics[height=0.72\textheight]{img/encrypted-call.jpg}\\
+  \small Bytes leaving the sender: 3 clear header bytes, then ciphertext.
+\end{frame}
+
+\begin{frame}{What the server can see}
+  \begin{columns}
+    \begin{column}{0.5\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{img/eavesdropper.jpg}\\
+      \small Joining \textbf{without the key}: the forwarded bytes decode to noise.
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{img/wrong-key.jpg}\\
+      \small \textbf{Wrong key}: different safety code, every frame rejected by the auth tag.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Performance}
+  \begin{center}
+  \begin{tabular}{lrrr}
+    \toprule
+    Cipher & Encrypt avg & Decrypt avg & Worst frame \\
+    \midrule
+    AES-256-GCM (WebCrypto) & 0.22 ms & 0.26 ms & 0.9 ms \\
+    XChaCha20-Poly1305 (WASM) & 0.46 ms & 0.20 ms & 4.1 ms \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \begin{itemize}
+    \item Frame budget at 30 fps: 33 ms, so crypto uses under 1.5\%.
+    \item Main-thread long tasks during encrypted calls: \textbf{0}.
+    \item Overhead: 30 bytes per frame ($\approx$ 7 kbps per stream), independent of participant count.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Built for real meetings and classes}
+  \begin{columns}
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\small
+        \item Two types: \textbf{Meeting} (faculty, committees: everyone can present) and \textbf{Lecture} (waiting room, host presents)
+        \item Host: admit, mute all, remove, lower hands, toggle screen sharing for everyone, end meeting
+        \item Everyone joins muted; raise hand; \textbf{encrypted chat}
+        \item Roles without a database: host key = HMAC(server secret, meeting code)
+        \item Only on-screen cameras are subscribed; simulcast + adaptive stream
+        \item One domain (Caddy HTTPS), one UDP media port, built-in TURN
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \centering
+      \includegraphics[width=\linewidth]{img/classroom-presenting.jpg}\\[0.3em]
+      \includegraphics[width=0.8\linewidth]{img/classroom-hands.jpg}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Load test: 300 participants}
+  \begin{center}
+  \begin{tabular}{rrrrr}
+    \toprule
+    Participants & Subscriptions & LiveKit CPU & RAM & Packet loss \\
+    \midrule
+    104 & 400/400 & 1.5 cores & 0.3 GB & 0\% \\
+    304 & 1200/1200 & 2.3 cores & 0.9 GB & 16\%$^{*}$ \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+  \small
+  \begin{itemize}
+    \item Official LiveKit load tester against our production stack: 2 video + 2 audio publishers (lecture).
+    \item $^{*}$ Server and all 300 simulated clients on one laptop at 82\% CPU: loss is most likely the load generator.
+    \item The real limit is \textbf{bandwidth}: $\approx$ 1.5--2.5 Mbps per student $\Rightarrow$ a 1 Gbps uplink for 300 students.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Scaling: four participants, join and leave}
+  \centering
+  \includegraphics[height=0.62\textheight]{img/four-party.jpg}\\
+  \small 4 encrypted participants; a participant leaves and a new one reuses the freed receiver; 0 frames sent unencrypted.
+\end{frame}
+
+% --------------------------------------------------------------
+\section{Limitations and future work}
+
+\begin{frame}{Limitations and future work}
+  \begin{itemize}
+    \item Metadata (who, when, how much) is still visible to the server.
+    \item One shared room key: no sender authentication between members; no forward secrecy.
+          \textit{Next:} per-sender keys, key rotation on leave (\texttt{keyIndex} already in the format).
+    \item Web-app trust: whoever serves the JavaScript could change it.
+    \item Codec-specific headers (VP8/Opus); H.264/AV1 need NAL/OBU-aware headers.
+    \item Stretch goals: face redaction (MediaPipe), steganographic watermarking.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}
+  \centering
+  \Huge Thank you\\[1em]
+  \normalsize Live demo: invite link $\rightarrow$ safety code $\rightarrow$ eavesdropper view
+\end{frame}
+
+\end{document}
