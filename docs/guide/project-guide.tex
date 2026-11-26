@@ -90,7 +90,10 @@
   \Large End-to-End Encrypted Meetings and Online Classes\\[0.2em]
   \large over a Selective Forwarding Unit\\[1.2em]
   \normalsize Complete Project Guide: concepts, design, implementation, testing and deployment}
-\author{Semester 7 -- BMP Project\\[0.3em]\small Member 1 (Infrastructure \& Signaling) $\cdot$ Member 2 (Frontend) $\cdot$ Member 3 (Cryptography)}
+\author{Semester 7 -- BMP Project\\[0.6em]
+  Diya Patel \small(Infrastructure \& Signaling)\\
+  \normalsize Shreyash Dutta \small(Frontend)\\
+  \normalsize Yug Tejani \small(Cryptography \& Parallel Pipeline)}
 \date{November 2026}
 
 \begin{document}
@@ -178,19 +181,19 @@ The host can change the waiting room and the screen-sharing rule at any time dur
 
 \section{Team and responsibilities}
 The academic rules allow at most two students per group, so the three-person team is split into one
-two-person group (Members 1 and 2) and one individual project (Member 3). The code is organised so that
-each member's part is clearly separated:
+two-person group (Diya Patel and Shreyash Dutta) and one individual project (Yug Tejani). The code is
+organised so that each member's part is clearly separated:
 
 \begin{center}
-\begin{tabularx}{\linewidth}{@{}lX@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.4cm}X@{}}
 \toprule
 \textbf{Member} & \textbf{Responsibility and folders} \\
 \midrule
-Member 1 -- Infrastructure \& Signaling & LiveKit, TURN, Caddy, Docker Compose, the Node.js API and token
+\textbf{Diya Patel}\newline Infrastructure \& Signaling & LiveKit, TURN, Caddy, Docker Compose, the Node.js API and token
 service: \file{infra/}, \file{web/src/app/api/}, \file{web/src/server/} \\
-Member 2 -- Frontend & User interface and meeting logic: \file{web/src/app/}, \file{web/src/components/},
+\textbf{Shreyash Dutta}\newline Frontend & User interface and meeting logic: \file{web/src/app/}, \file{web/src/components/},
 \file{web/src/hooks/} \\
-Member 3 -- Cryptography \& Parallel pipeline & Insertable Streams, Web Worker, ciphers, WASM, key exchange,
+\textbf{Yug Tejani}\newline Cryptography \& Parallel pipeline & Insertable Streams, Web Worker, ciphers, WASM, key exchange,
 encrypted chat: \file{web/src/crypto/} \\
 \bottomrule
 \end{tabularx}
@@ -896,7 +899,7 @@ unread count) and diagnostics.
 \begin{lstlisting}
 BMP/
   README.md                     quick start
-  infra/                        Member 1
+  infra/                        Diya Patel
     docker-compose.yml          development: LiveKit only
     livekit.yaml                development LiveKit settings
     docker-compose.prod.yml     production: Caddy + LiveKit + web
@@ -919,7 +922,7 @@ BMP/
       hooks/useMainThreadMonitor.ts  long-task measurement
       components/meeting/       MeetingRoom, PreJoin, CallView, Tile, ControlBar, panels
       components/Diagnostics.tsx
-      crypto/                   Member 3
+      crypto/                   Yug Tejani
         protocol.ts             page <-> worker message contract
         e2ee.worker.ts          the Web Worker
         ciphers.ts              AES-GCM and XChaCha20

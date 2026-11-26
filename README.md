@@ -16,14 +16,22 @@ rules at any time from the People panel.
 room, toggle "everyone can share screen", end the meeting.
 **Everyone:** camera, microphone, screen sharing (when allowed), raise hand, encrypted chat.
 
+## Team
+
+| Member | Role |
+| --- | --- |
+| **Diya Patel** | Infrastructure & signaling: LiveKit, TURN, Caddy, Docker, Node.js API |
+| **Shreyash Dutta** | Frontend: user interface and meeting logic |
+| **Yug Tejani** | Cryptography & parallel pipeline: Insertable Streams, Web Worker, ciphers, WASM, key exchange |
+
 ## Folder layout
 
 | Folder | What it is | Owner |
 | --- | --- | --- |
-| `infra/` | LiveKit (dev + production), Caddy (HTTPS), production Docker Compose | Member 1 |
-| `web/src/app/api/`, `web/src/server/` | Node.js API inside Next.js: meetings, tokens, host actions | Member 1 |
-| `web/src/app/`, `web/src/components/`, `web/src/hooks/` | User interface and meeting logic | Member 2 |
-| `web/src/crypto/` | E2EE pipeline: worker, ciphers, frame format, keys, encrypted chat | Member 3 |
+| `infra/` | LiveKit (dev + production), Caddy (HTTPS), production Docker Compose | Diya Patel |
+| `web/src/app/api/`, `web/src/server/` | Node.js API inside Next.js: meetings, tokens, host actions | Diya Patel |
+| `web/src/app/`, `web/src/components/`, `web/src/hooks/` | User interface and meeting logic | Shreyash Dutta |
+| `web/src/crypto/` | E2EE pipeline: worker, ciphers, frame format, keys, encrypted chat | Yug Tejani |
 | `docs/` | Architecture, message contract, validation, deployment, presentation, **full project guide (PDF)** | everyone |
 
 ## Run it locally (Windows, PowerShell)

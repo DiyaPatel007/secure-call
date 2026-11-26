@@ -195,7 +195,7 @@ Not protected against (known limitations / future work):
 ## 8. Where the code is
 
 ```
-web/src/crypto/                Member 3: no React, no UI
+web/src/crypto/                Yug Tejani: no React, no UI
   protocol.ts                  message contract (types shared by main thread and worker)
   e2ee.worker.ts               the Web Worker: per-frame encrypt / decrypt / passthrough
   ciphers.ts                   AES-GCM (WebCrypto) and XChaCha20 (libsodium WASM)
@@ -203,11 +203,11 @@ web/src/crypto/                Member 3: no React, no UI
   keys.ts                      meeting key, PBKDF2/HKDF, safety code, links
   chat.ts                      encrypted chat messages
   E2EEManager.ts               main-thread side: creates the worker, attaches transforms
-web/src/hooks/useMeeting.ts    Member 2+3: LiveKit room, roles, subscriptions, chat, E2EE wiring
-web/src/components/meeting/    Member 2: MeetingRoom, PreJoin, CallView, Tile, ControlBar, panels
-web/src/app/page.tsx           Member 2: home (create a meeting or lecture / join one)
-web/src/app/m/[room]/          Member 2: the meeting page (/m/abc-defg-hij)
-web/src/app/api/               Member 1: meetings, meeting-info, token, moderate (Node.js)
-web/src/server/livekit.ts      Member 1: permissions, host keys, LiveKit server API
-infra/                         Member 1: LiveKit (dev/prod), Caddy, production Compose
+web/src/hooks/useMeeting.ts    Shreyash Dutta + Yug Tejani: LiveKit room, roles, subscriptions, chat, E2EE wiring
+web/src/components/meeting/    Shreyash Dutta: MeetingRoom, PreJoin, CallView, Tile, ControlBar, panels
+web/src/app/page.tsx           Shreyash Dutta: home (create a meeting or lecture / join one)
+web/src/app/m/[room]/          Shreyash Dutta: the meeting page (/m/abc-defg-hij)
+web/src/app/api/               Diya Patel: meetings, meeting-info, token, moderate (Node.js)
+web/src/server/livekit.ts      Diya Patel: permissions, host keys, LiveKit server API
+infra/                         Diya Patel: LiveKit (dev/prod), Caddy, production Compose
 ```
