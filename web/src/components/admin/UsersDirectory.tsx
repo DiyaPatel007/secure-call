@@ -24,6 +24,7 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [role, setRole] = useState<"student" | "faculty" | "staff" | "admin">("student");
   const [rollNo, setRollNo] = useState("");
 
@@ -49,6 +50,7 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setStatusMsg(null);
+    const chosenPassword = password.trim() || "Welcome@123";
     const res = await fetch("/api/admin/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -58,6 +60,7 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
         fullName,
         role,
         studentRollNo: rollNo || null,
+        password: chosenPassword,
       }),
     });
     const data = await res.json();
@@ -66,8 +69,11 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
       setFullName("");
       setEmail("");
       setUsername("");
+      setPassword("");
       setRollNo("");
-      setStatusMsg(`Created ${data.user.fullName}`);
+      setStatusMsg(
+        `Created ${data.user.fullName} (${data.user.role}) · Login: ${data.user.email} / Password: ${chosenPassword}`,
+      );
       refreshUsers();
     } else {
       setStatusMsg(data.error ?? "Failed to create user");
@@ -153,7 +159,7 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
       )}
 
       {showCreate && (
-        <form onSubmit={handleCreate} className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-5">
+        <form onSubmit={handleCreate} className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-6">
           <input
             required
             placeholder="Full Name"
@@ -175,13 +181,21 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
             onChange={(e) => setRollNo(e.target.value)}
             className="rounded-lg border border-line bg-tile px-3 py-2 text-sm text-ink"
           />
+          <input
+            type="password"
+            minLength={8}
+            placeholder="Password (default: Welcome@123)"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="rounded-lg border border-line bg-tile px-3 py-2 text-sm text-ink"
+          />
           <select
             value={role}
             onChange={(e) => setRole(e.target.value as "student" | "faculty" | "staff" | "admin")}
             className="rounded-lg border border-line bg-tile px-3 py-2 text-sm text-ink"
           >
             <option value="student">Student</option>
-            <option value="faculty">Faculty</option>
+            <option value="faculty">Professor (Faculty)</option>
             <option value="staff">Staff</option>
             <option value="admin">Admin</option>
           </select>

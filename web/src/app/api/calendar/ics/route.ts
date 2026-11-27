@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { eq, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
-import { assignments, courses } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth/session";
+import { assignments, courseEnrollments, courses } from "@/db/schema";
+import { getCurrentUser, isAdminRole } from "@/lib/auth/session";
 
 function formatIcsDate(d: Date): string {
   return d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
@@ -14,16 +14,48 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const upcoming = await db
-    .select({
-      id: assignments.id,
-      title: assignments.title,
-      dueAt: assignments.dueAt,
-      courseCode: courses.code,
-    })
-    .from(assignments)
-    .innerJoin(courses, eq(assignments.courseId, courses.id))
-    .where(isNotNull(assignments.dueAt));
+  let upcoming: Array<{
+    id: string;
+    title: string;
+    dueAt: Date | null;
+    courseCode: string;
+  }> = [];
+
+  if (isAdminRole(user.role)) {
+    upcoming = await db
+      .select({
+        id: assignments.id,
+        title: assignments.title,
+        dueAt: assignments.dueAt,
+        courseCode: courses.code,
+      })
+      .from(assignments)
+      .innerJoin(courses, eq(assignments.courseId, courses.id))
+      .where(isNotNull(assignments.dueAt));
+  } else {
+    const enrolled = await db
+      .select({ courseId: courseEnrollments.courseId })
+      .from(courseEnrollments)
+      .where(
+        and(
+          eq(courseEnrollments.userId, user.id),
+          eq(courseEnrollments.status, "active"),
+        ),
+      );
+    const courseIds = enrolled.map((e) => e.courseId);
+    if (courseIds.length > 0) {
+      upcoming = await db
+        .select({
+          id: assignments.id,
+          title: assignments.title,
+          dueAt: assignments.dueAt,
+          courseCode: courses.code,
+        })
+        .from(assignments)
+        .innerJoin(courses, eq(assignments.courseId, courses.id))
+        .where(and(inArray(assignments.courseId, courseIds), isNotNull(assignments.dueAt)));
+    }
+  }
 
   const lines = [
     "BEGIN:VCALENDAR",

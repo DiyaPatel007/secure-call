@@ -1,5 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
-import { BookOpen, LayoutDashboard, Shield, Video } from "lucide-react";
+import { BookOpen, Calendar, LayoutDashboard, Shield, Video } from "lucide-react";
 import type { SessionUser } from "@/lib/auth/session";
 import { UserMenu } from "./UserMenu";
 
@@ -22,9 +23,16 @@ export function AppShell({
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           <div className="flex items-center gap-6">
             <Link href="/dashboard" className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-soft text-xs font-bold text-brand">
-                {shortName}
-              </div>
+              <span className="rounded-lg bg-white/95 px-1.5 py-1 shadow-sm">
+                <Image
+                  src="/dau.png"
+                  alt={shortName}
+                  width={1115}
+                  height={855}
+                  unoptimized
+                  className="h-6 w-auto"
+                />
+              </span>
               <span className="text-base font-semibold tracking-tight text-ink">
                 {platformTitle}
               </span>
@@ -36,14 +44,14 @@ export function AppShell({
                 className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-tile hover:text-ink"
               >
                 <LayoutDashboard className="h-4 w-4" />
-                <span>Dashboard</span>
+                <span>Classroom</span>
               </Link>
               <Link
-                href="/dashboard"
+                href="/calendar"
                 className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-tile hover:text-ink"
               >
-                <BookOpen className="h-4 w-4" />
-                <span>Courses</span>
+                <Calendar className="h-4 w-4" />
+                <span>Calendar</span>
               </Link>
               <Link
                 href="/"
@@ -54,12 +62,18 @@ export function AppShell({
               </Link>
               {isAdmin && (
                 <Link
-                  href="/admin/branding"
+                  href="/admin/courses"
                   className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:bg-tile hover:text-ink"
                 >
                   <Shield className="h-4 w-4" />
-                  <span>Admin</span>
+                  <span>Admin Console</span>
                 </Link>
+              )}
+              {!isAdmin && user.role === "faculty" && (
+                <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand-ink">
+                  <BookOpen className="h-3 w-3" />
+                  Faculty
+                </span>
               )}
             </nav>
           </div>

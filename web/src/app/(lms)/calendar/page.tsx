@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { Calendar as CalendarIcon, Download } from "lucide-react";
 import { db } from "@/db";
-import { assignments, courses, instituteSettings } from "@/db/schema";
-import { getCurrentUser } from "@/lib/auth/session";
+import { assignments, courseEnrollments, courses, instituteSettings } from "@/db/schema";
+import { getCurrentUser, isAdminRole } from "@/lib/auth/session";
 import { AppShell } from "@/components/layout/AppShell";
 
 export const instant = false;
@@ -19,20 +19,59 @@ export default async function CalendarPage() {
     .where(eq(instituteSettings.id, 1))
     .limit(1);
 
-  const upcoming = await db
-    .select({
-      id: assignments.id,
-      title: assignments.title,
-      dueAt: assignments.dueAt,
-      courseId: courses.id,
-      courseCode: courses.code,
-      courseTitle: courses.title,
-    })
-    .from(assignments)
-    .innerJoin(courses, eq(assignments.courseId, courses.id))
-    .where(isNotNull(assignments.dueAt))
-    .orderBy(asc(assignments.dueAt))
-    .limit(50);
+  const isAdmin = isAdminRole(user.role);
+  let upcoming: Array<{
+    id: string;
+    title: string;
+    dueAt: Date | null;
+    courseId: string;
+    courseCode: string;
+    courseTitle: string;
+  }> = [];
+
+  if (isAdmin) {
+    upcoming = await db
+      .select({
+        id: assignments.id,
+        title: assignments.title,
+        dueAt: assignments.dueAt,
+        courseId: courses.id,
+        courseCode: courses.code,
+        courseTitle: courses.title,
+      })
+      .from(assignments)
+      .innerJoin(courses, eq(assignments.courseId, courses.id))
+      .where(isNotNull(assignments.dueAt))
+      .orderBy(asc(assignments.dueAt))
+      .limit(50);
+  } else {
+    const enrolled = await db
+      .select({ courseId: courseEnrollments.courseId })
+      .from(courseEnrollments)
+      .where(
+        and(
+          eq(courseEnrollments.userId, user.id),
+          eq(courseEnrollments.status, "active"),
+        ),
+      );
+    const courseIds = enrolled.map((e) => e.courseId);
+    if (courseIds.length > 0) {
+      upcoming = await db
+        .select({
+          id: assignments.id,
+          title: assignments.title,
+          dueAt: assignments.dueAt,
+          courseId: courses.id,
+          courseCode: courses.code,
+          courseTitle: courses.title,
+        })
+        .from(assignments)
+        .innerJoin(courses, eq(assignments.courseId, courses.id))
+        .where(and(inArray(assignments.courseId, courseIds), isNotNull(assignments.dueAt)))
+        .orderBy(asc(assignments.dueAt))
+        .limit(50);
+    }
+  }
 
   return (
     <AppShell
@@ -45,7 +84,7 @@ export default async function CalendarPage() {
           <div>
             <h1 className="text-2xl font-bold text-ink">Academic Calendar</h1>
             <p className="mt-1 text-sm text-muted">
-              Upcoming assignment deadlines and scheduled live classes.
+              Upcoming assignment deadlines across your courses.
             </p>
           </div>
           <a
@@ -67,7 +106,7 @@ export default async function CalendarPage() {
             {upcoming.map((item) => (
               <Link
                 key={item.id}
-                href={`/courses/${item.courseId}`}
+                href={`/courses/${item.courseId}/classwork`}
                 className="flex items-center justify-between rounded-xl border border-line bg-surface px-4 py-3 hover:border-brand"
               >
                 <div>

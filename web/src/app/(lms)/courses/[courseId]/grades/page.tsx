@@ -1,90 +1,117 @@
-import { eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { assignments, courseEnrollments, submissions, users } from "@/db/schema";
+import { getCurrentUser } from "@/lib/auth/session";
+import { getCourseAccess } from "@/lib/auth/course-access";
+import { CourseGradesClient } from "@/components/lms/CourseGradesClient";
+
+export const instant = false;
 
 export default async function CourseGradesPage({
   params,
 }: {
   params: Promise<{ courseId: string }>;
 }) {
-  const { courseId } = await params;
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
 
-  const [courseAssignments, students, allSubs] = await Promise.all([
-    db.select().from(assignments).where(eq(assignments.courseId, courseId)),
+  const { courseId } = await params;
+  const access = await getCourseAccess(courseId, user);
+  if (!access || !access.canAccess) redirect("/dashboard");
+
+  const [courseAssignments, studentList, allSubs] = await Promise.all([
     db
-      .select({
-        id: users.id,
-        fullName: users.fullName,
-        studentRollNo: users.studentRollNo,
-      })
-      .from(courseEnrollments)
-      .innerJoin(users, eq(courseEnrollments.userId, users.id))
-      .where(eq(courseEnrollments.courseId, courseId)),
-    db
-      .select({
-        assignmentId: submissions.assignmentId,
-        studentId: submissions.studentId,
-        score: submissions.score,
-        status: submissions.status,
-      })
-      .from(submissions)
-      .innerJoin(assignments, eq(submissions.assignmentId, assignments.id))
-      .where(eq(assignments.courseId, courseId)),
+      .select()
+      .from(assignments)
+      .where(eq(assignments.courseId, courseId))
+      .orderBy(desc(assignments.createdAt)),
+    access.canManage
+      ? db
+          .select({
+            id: users.id,
+            fullName: users.fullName,
+            studentRollNo: users.studentRollNo,
+          })
+          .from(courseEnrollments)
+          .innerJoin(users, eq(courseEnrollments.userId, users.id))
+          .where(
+            and(
+              eq(courseEnrollments.courseId, courseId),
+              eq(courseEnrollments.courseRole, "student"),
+              eq(courseEnrollments.status, "active"),
+            ),
+          )
+          .orderBy(asc(users.fullName))
+      : Promise.resolve([
+          {
+            id: user.id,
+            fullName: user.fullName,
+            studentRollNo: user.studentRollNo,
+          },
+        ]),
+    access.canManage
+      ? db
+          .select({
+            id: submissions.id,
+            assignmentId: submissions.assignmentId,
+            studentId: submissions.studentId,
+            score: submissions.score,
+            status: submissions.status,
+            feedbackMd: submissions.feedbackMd,
+          })
+          .from(submissions)
+          .innerJoin(assignments, eq(submissions.assignmentId, assignments.id))
+          .where(eq(assignments.courseId, courseId))
+      : db
+          .select({
+            id: submissions.id,
+            assignmentId: submissions.assignmentId,
+            studentId: submissions.studentId,
+            score: submissions.score,
+            status: submissions.status,
+            feedbackMd: submissions.feedbackMd,
+          })
+          .from(submissions)
+          .innerJoin(assignments, eq(submissions.assignmentId, assignments.id))
+          .where(
+            and(
+              eq(assignments.courseId, courseId),
+              eq(submissions.studentId, user.id),
+            ),
+          ),
   ]);
 
-  const subMap = new Map<string, { score: number | null; status: string }>();
+  const initialCells: Record<
+    string,
+    {
+      submissionId: string | null;
+      status: string;
+      score: number | null;
+      feedbackMd: string | null;
+    }
+  > = {};
+
   for (const s of allSubs) {
-    subMap.set(`${s.studentId}:${s.assignmentId}`, {
-      score: s.score,
+    initialCells[`${s.studentId}:${s.assignmentId}`] = {
+      submissionId: s.id,
       status: s.status,
-    });
+      score: s.score,
+      feedbackMd: s.feedbackMd,
+    };
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-ink">Gradebook Matrix</h2>
-      </div>
-
-      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-line bg-tile text-xs uppercase text-muted">
-            <tr>
-              <th className="px-4 py-3">Student</th>
-              <th className="px-4 py-3">Roll No</th>
-              {courseAssignments.map((a) => (
-                <th key={a.id} className="px-4 py-3">
-                  {a.title} ({a.maxPoints})
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {students.map((st) => (
-              <tr key={st.id}>
-                <td className="px-4 py-3 font-medium text-ink">{st.fullName}</td>
-                <td className="px-4 py-3 font-mono text-xs text-muted">
-                  {st.studentRollNo ?? "—"}
-                </td>
-                {courseAssignments.map((a) => {
-                  const sub = subMap.get(`${st.id}:${a.id}`);
-                  return (
-                    <td key={a.id} className="px-4 py-3 text-xs">
-                      {sub?.score != null ? (
-                        <span className="font-semibold text-ink">
-                          {sub.score} / {a.maxPoints}
-                        </span>
-                      ) : (
-                        <span className="text-muted">{sub?.status ?? "—"}</span>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <CourseGradesClient
+      canManage={access.canManage}
+      assignments={courseAssignments.map((a) => ({
+        id: a.id,
+        title: a.title,
+        maxPoints: a.maxPoints,
+        dueAt: a.dueAt ? a.dueAt.toISOString() : null,
+      }))}
+      students={studentList}
+      initialCells={initialCells}
+    />
   );
 }

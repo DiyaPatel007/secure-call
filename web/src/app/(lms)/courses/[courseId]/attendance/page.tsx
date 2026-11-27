@@ -1,44 +1,120 @@
-import { desc, eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { attendanceSessions } from "@/db/schema";
+import {
+  attendanceRecords,
+  attendanceSessions,
+  courseEnrollments,
+  courseLiveSessions,
+  users,
+} from "@/db/schema";
+import { getCurrentUser } from "@/lib/auth/session";
+import { getCourseAccess } from "@/lib/auth/course-access";
+import { CourseAttendanceClient } from "@/components/lms/CourseAttendanceClient";
+
+export const instant = false;
 
 export default async function CourseAttendancePage({
   params,
 }: {
   params: Promise<{ courseId: string }>;
 }) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
   const { courseId } = await params;
-  const sessions = await db
-    .select()
-    .from(attendanceSessions)
-    .where(eq(attendanceSessions.courseId, courseId))
-    .orderBy(desc(attendanceSessions.startedAt));
+  const access = await getCourseAccess(courseId, user);
+  if (!access || !access.canAccess) redirect("/dashboard");
+
+  const [sessions, liveRows, students] = await Promise.all([
+    db
+      .select()
+      .from(attendanceSessions)
+      .where(eq(attendanceSessions.courseId, courseId))
+      .orderBy(desc(attendanceSessions.startedAt)),
+    db
+      .select()
+      .from(courseLiveSessions)
+      .where(
+        and(
+          eq(courseLiveSessions.courseId, courseId),
+          eq(courseLiveSessions.status, "live"),
+        ),
+      )
+      .orderBy(desc(courseLiveSessions.createdAt))
+      .limit(1),
+    access.canManage
+      ? db
+          .select({
+            id: users.id,
+            fullName: users.fullName,
+            studentRollNo: users.studentRollNo,
+          })
+          .from(courseEnrollments)
+          .innerJoin(users, eq(courseEnrollments.userId, users.id))
+          .where(
+            and(
+              eq(courseEnrollments.courseId, courseId),
+              eq(courseEnrollments.courseRole, "student"),
+              eq(courseEnrollments.status, "active"),
+            ),
+          )
+          .orderBy(asc(users.fullName))
+      : Promise.resolve([]),
+  ]);
+
+  const sessionIds = sessions.map((s) => s.id);
+  const records =
+    sessionIds.length > 0
+      ? access.canManage
+        ? await db
+            .select({
+              sessionId: attendanceRecords.sessionId,
+              studentId: attendanceRecords.studentId,
+              status: attendanceRecords.status,
+            })
+            .from(attendanceRecords)
+            .where(inArray(attendanceRecords.sessionId, sessionIds))
+        : await db
+            .select({
+              sessionId: attendanceRecords.sessionId,
+              studentId: attendanceRecords.studentId,
+              status: attendanceRecords.status,
+            })
+            .from(attendanceRecords)
+            .where(
+              and(
+                inArray(attendanceRecords.sessionId, sessionIds),
+                eq(attendanceRecords.studentId, user.id),
+              ),
+            )
+      : [];
 
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold text-ink">Attendance Register</h2>
-
-      {sessions.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line bg-surface p-8 text-center text-sm text-muted">
-          No attendance sessions recorded yet. Start a Live E2EE Class to track attendance automatically.
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {sessions.map((s) => (
-            <div
-              key={s.id}
-              className="flex items-center justify-between rounded-xl border border-line bg-surface px-4 py-3 text-sm"
-            >
-              <div>
-                <div className="font-medium text-ink">{s.title}</div>
-                <div className="text-xs text-muted">
-                  Mode: {s.mode} · Started {new Date(s.startedAt).toLocaleString()}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <CourseAttendanceClient
+      courseId={courseId}
+      canManage={access.canManage}
+      currentUserId={user.id}
+      initialSessions={sessions.map((s) => ({
+        id: s.id,
+        title: s.title,
+        mode: s.mode,
+        startedAt: s.startedAt.toISOString(),
+        endedAt: s.endedAt ? s.endedAt.toISOString() : null,
+      }))}
+      initialRecords={records}
+      students={students}
+      activeLive={
+        liveRows[0]
+          ? {
+              id: liveRows[0].id,
+              roomCode: liveRows[0].roomCode,
+              title: liveRows[0].title,
+              status: liveRows[0].status,
+              createdAt: liveRows[0].createdAt.toISOString(),
+            }
+          : null
+      }
+    />
   );
 }

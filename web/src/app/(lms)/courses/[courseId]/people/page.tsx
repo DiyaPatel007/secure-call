@@ -1,51 +1,53 @@
-import { eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { courseEnrollments, users } from "@/db/schema";
+import { getCurrentUser } from "@/lib/auth/session";
+import { getCourseAccess } from "@/lib/auth/course-access";
+import { CoursePeopleClient } from "@/components/lms/CoursePeopleClient";
+
+export const instant = false;
 
 export default async function CoursePeoplePage({
   params,
 }: {
   params: Promise<{ courseId: string }>;
 }) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
   const { courseId } = await params;
+  const access = await getCourseAccess(courseId, user);
+  if (!access || !access.canAccess) redirect("/dashboard");
+
   const roster = await db
     .select({
-      id: users.id,
+      userId: users.id,
       fullName: users.fullName,
       email: users.email,
       studentRollNo: users.studentRollNo,
+      employeeId: users.employeeId,
       courseRole: courseEnrollments.courseRole,
     })
     .from(courseEnrollments)
     .innerJoin(users, eq(courseEnrollments.userId, users.id))
-    .where(eq(courseEnrollments.courseId, courseId));
+    .where(
+      and(
+        eq(courseEnrollments.courseId, courseId),
+        eq(courseEnrollments.status, "active"),
+      ),
+    )
+    .orderBy(asc(users.fullName));
+
+  const canAssignProfessors =
+    access.isAdmin || access.courseRole === "instructor";
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface">
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-line bg-tile text-xs uppercase text-muted">
-          <tr>
-            <th className="px-4 py-3">Name</th>
-            <th className="px-4 py-3">Email</th>
-            <th className="px-4 py-3">Roll No</th>
-            <th className="px-4 py-3">Course Role</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {roster.map((r) => (
-            <tr key={r.id}>
-              <td className="px-4 py-3 font-medium text-ink">{r.fullName}</td>
-              <td className="px-4 py-3 text-muted">{r.email}</td>
-              <td className="px-4 py-3 font-mono text-xs text-muted">{r.studentRollNo ?? "—"}</td>
-              <td className="px-4 py-3">
-                <span className="rounded bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand-ink">
-                  {r.courseRole}
-                </span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <CoursePeopleClient
+      courseId={courseId}
+      canManage={access.canManage}
+      canAssignProfessors={canAssignProfessors}
+      initialRoster={roster}
+    />
   );
 }

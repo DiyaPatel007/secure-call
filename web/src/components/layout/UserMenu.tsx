@@ -62,7 +62,7 @@ export function UserMenu({ user }: { user: SessionUser }) {
             <div className="pt-2 space-y-1">
               {isAdmin && (
                 <Link
-                  href="/admin/branding"
+                  href="/admin/courses"
                   onClick={() => setOpen(false)}
                   className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-ink hover:bg-tile"
                 >
