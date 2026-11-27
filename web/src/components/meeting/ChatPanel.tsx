@@ -62,7 +62,7 @@ export function ChatPanel({ messages, canSend, onSend }: Props) {
             aria-label="Chat message"
             className="min-w-0 flex-1 bg-transparent py-2.5 text-sm outline-none"
           />
-          <button type="submit" disabled={!text.trim()} aria-label="Send" className="text-brand disabled:text-slate-300">
+          <button type="submit" disabled={!text.trim()} aria-label="Send" className="text-brand disabled:text-stone-600">
             <SendHorizontal size={18} />
           </button>
         </div>

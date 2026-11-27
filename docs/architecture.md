@@ -1,6 +1,6 @@
 # Architecture
 
-This document explains how Secure Call works and every concept it uses, from the beginning.
+This document explains how **DAU Secure Call** (customized for Dhirubhai Ambani University, formerly DA-IICT) works and every concept it uses, from the beginning.
 
 ## 1. The problem
 
@@ -209,5 +209,8 @@ web/src/app/page.tsx           Shreyash Dutta: home (create a meeting or lecture
 web/src/app/m/[room]/          Shreyash Dutta: the meeting page (/m/abc-defg-hij)
 web/src/app/api/               Diya Patel: meetings, meeting-info, token, moderate (Node.js)
 web/src/server/livekit.ts      Diya Patel: permissions, host keys, LiveKit server API
+docker-compose.yml               Root Compose: LiveKit + containerized web app (local / dev)
+web/Dockerfile                 Multi-stage Node 24 Alpine standalone container for web
+web/public/dau.png             DAU (formerly DA-IICT) logo
 infra/                         Diya Patel: LiveKit (dev/prod), Caddy, production Compose
 ```

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Check, Copy, GraduationCap, Keyboard, Lock, Users, Video } from "lucide-react";
+import { Check, Copy, GraduationCap, Keyboard, Lock, Users } from "lucide-react";
 import { meetingLink, generateRoomSecret, rememberMeetingSecrets } from "@/crypto/keys";
 
 type Kind = "lecture" | "meeting";
@@ -19,7 +20,7 @@ const KINDS: { value: Kind; label: string; hint: string; icon: typeof Users }[] 
   {
     value: "meeting",
     label: "Meeting",
-    hint: "Faculty meetings, committees, discussions. Everyone can talk and share their screen.",
+    hint: "Faculty meetings, Senate, committees, discussions. Everyone can talk and share their screen.",
     icon: Users,
   },
   {
@@ -91,11 +92,23 @@ export default function Home() {
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6 sm:px-6">
-      <header className="flex items-center gap-2 text-lg font-semibold">
-        <span className="grid size-8 place-items-center rounded-lg bg-brand text-white">
-          <Video size={18} />
-        </span>
-        Secure Call
+      <header className="flex items-center justify-between gap-4 border-b border-line/70 pb-4">
+        <div className="flex items-center gap-3">
+          <span className="rounded-xl bg-white/95 px-2.5 py-1.5 shadow-sm">
+            <Image
+              src="/dau.png"
+              alt="Dhirubhai Ambani University (formerly DA-IICT)"
+              width={1115}
+              height={855}
+              unoptimized
+              className="h-10 w-auto"
+            />
+          </span>
+          <div className="pl-1">
+            <span className="block text-base font-semibold leading-tight text-ink">DAU Secure Call</span>
+            <span className="block text-xs text-muted">Dhirubhai Ambani University · formerly DA-IICT</span>
+          </div>
+        </div>
       </header>
 
       <section className="grid flex-1 items-center gap-10 py-10 md:grid-cols-2">
@@ -125,7 +138,7 @@ export default function Home() {
               <button
                 type="submit"
                 disabled={!joinText.trim()}
-                className="rounded-xl px-4 font-medium text-brand hover:bg-brand-soft disabled:text-slate-400 disabled:hover:bg-transparent"
+                className="rounded-xl px-4 font-medium text-amber-400 hover:bg-brand-soft disabled:text-stone-600 disabled:hover:bg-transparent"
               >
                 Join
               </button>
@@ -150,7 +163,7 @@ export default function Home() {
                     onClick={() => pickKind(k.value)}
                     aria-pressed={kind === k.value}
                     className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
-                      kind === k.value ? "border-brand bg-brand-soft text-brand" : "border-line hover:bg-slate-50"
+                      kind === k.value ? "border-brand bg-brand-soft text-amber-300" : "border-line hover:bg-stone-800/70"
                     }`}
                   >
                     <k.icon size={18} /> {k.label}
@@ -164,7 +177,7 @@ export default function Home() {
                 <input
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder={kind === "lecture" ? "e.g. Computer Networks · Lecture 12" : "e.g. Department faculty meeting"}
+                  placeholder={kind === "lecture" ? "e.g. IT314 · Software Engineering" : "e.g. Faculty & Senate meeting"}
                   maxLength={80}
                   className="w-full rounded-xl border border-line px-3 py-2.5 outline-none focus:border-brand"
                 />
@@ -184,7 +197,7 @@ export default function Home() {
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-xl bg-brand py-3 font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                className="w-full rounded-xl bg-brand py-3 font-medium text-white hover:bg-brand/90 disabled:opacity-60"
               >
                 {busy ? "Creating…" : "Create meeting"}
               </button>
@@ -199,7 +212,7 @@ export default function Home() {
               </div>
               <CopyField
                 label="Invite link"
-                hint="Share this with participants (email, LMS, WhatsApp group)."
+                hint="Share this with DAU students or faculty (email, Moodle/LMS, WhatsApp)."
                 value={created.inviteLink}
               />
               <CopyField
@@ -210,7 +223,7 @@ export default function Home() {
               />
               <button
                 onClick={() => (window.location.href = created.hostLink)}
-                className="w-full rounded-xl bg-brand py-3 font-medium text-white hover:bg-blue-700"
+                className="w-full rounded-xl bg-brand py-3 font-medium text-white hover:bg-brand/90"
               >
                 Enter meeting
               </button>
@@ -221,7 +234,7 @@ export default function Home() {
       </section>
 
       <footer className="flex items-center gap-2 text-sm text-muted">
-        <Lock size={14} /> The meeting key lives only in the invite link and in participants&apos; browsers.
+        <Lock size={14} /> End-to-end encrypted for DAU · The meeting key lives only in the invite link and in participants&apos; browsers.
       </footer>
     </main>
   );
@@ -239,7 +252,7 @@ function CopyField({ label, hint, value, warn }: { label: string; hint: string; 
   return (
     <div className="space-y-1">
       <span className="text-sm font-medium">{label}</span>
-      <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${warn ? "border-amber-300 bg-amber-50" : "border-line bg-canvas"}`}>
+      <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${warn ? "border-amber-700/60 bg-amber-950/40" : "border-line bg-canvas"}`}>
         <input
           readOnly
           value={value}
@@ -247,11 +260,11 @@ function CopyField({ label, hint, value, warn }: { label: string; hint: string; 
           aria-label={label}
           className="min-w-0 flex-1 bg-transparent font-mono text-xs outline-none"
         />
-        <button onClick={copy} className="rounded-lg p-1.5 text-muted hover:bg-white hover:text-ink" aria-label={`Copy ${label}`}>
-          {copied ? <Check size={16} className="text-green-600" /> : <Copy size={16} />}
+        <button onClick={copy} className="rounded-lg p-1.5 text-muted hover:bg-stone-800 hover:text-ink" aria-label={`Copy ${label}`}>
+          {copied ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
         </button>
       </div>
-      <p className={`text-xs ${warn ? "text-amber-700" : "text-muted"}`}>{hint}</p>
+      <p className={`text-xs ${warn ? "text-amber-300" : "text-muted"}`}>{hint}</p>
     </div>
   );
 }

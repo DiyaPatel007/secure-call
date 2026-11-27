@@ -10,4 +10,4 @@ services:
       - "7881:7881" #      media over TCP (fallback)
       - "7882:7882/udp" #  media over UDP, shared by all participants
     volumes:
-      - ./livekit.yaml:/etc/livekit.yaml:ro
+      - ./livekit.yaml:/etc/livekit.yaml:ro,Z

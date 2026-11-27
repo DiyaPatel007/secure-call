@@ -57,9 +57,9 @@ function RoundButton({
   const cls = danger
     ? "bg-red-500 text-white hover:bg-red-600"
     : highlight
-      ? "bg-brand-soft text-brand hover:bg-blue-100"
+      ? "bg-brand-soft text-amber-300 hover:bg-amber-900/40"
       : active
-        ? "bg-slate-100 text-ink hover:bg-slate-200"
+        ? "bg-stone-800 text-ink hover:bg-stone-700"
         : "bg-red-500 text-white hover:bg-red-600";
   return (
     <button onClick={onClick} aria-label={label} title={label} className={`relative grid size-12 shrink-0 place-items-center rounded-full transition ${cls}`}>
@@ -106,10 +106,10 @@ export function ControlBar(p: Props) {
           </button>
           {confirmLeave && (
             <div className="absolute bottom-14 left-1/2 w-56 -translate-x-1/2 space-y-1 rounded-2xl border border-line bg-surface p-2 shadow-lg">
-              <button onClick={p.onLeave} className="w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-slate-100">
+              <button onClick={p.onLeave} className="w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-stone-800">
                 Leave (meeting continues)
               </button>
-              <button onClick={p.onEnd} className="w-full rounded-xl px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50">
+              <button onClick={p.onEnd} className="w-full rounded-xl px-3 py-2 text-left text-sm text-red-400 hover:bg-red-950/50">
                 End meeting for everyone
               </button>
             </div>
@@ -155,7 +155,7 @@ function PanelButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`relative flex h-11 items-center gap-1 rounded-full px-2.5 transition ${active ? "bg-brand-soft text-brand" : "text-ink hover:bg-slate-100"}`}
+      className={`relative flex h-11 items-center gap-1 rounded-full px-2.5 transition ${active ? "bg-brand-soft text-amber-300" : "text-ink hover:bg-stone-800"}`}
     >
       {children}
       {count !== undefined && <span className="text-sm font-medium">{count}</span>}

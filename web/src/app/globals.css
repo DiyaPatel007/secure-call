@@ -1,20 +1,21 @@
 @import "tailwindcss";
 
-/* Light, calm palette. Brand colour: blue. Danger: red. */
+/* Warm dark palette aligned with DAU (formerly DA-IICT). Danger: red. */
 @theme {
-  --color-canvas: #f6f8fb;
-  --color-surface: #ffffff;
-  --color-line: #e3e8ef;
-  --color-ink: #1f2937;
-  --color-muted: #64748b;
-  --color-brand: #2563eb;
-  --color-brand-soft: #e8f0fe;
-  --color-tile: #e9eef5;
+  --color-canvas: #12100e;
+  --color-surface: #1c1916;
+  --color-line: #302a24;
+  --color-ink: #f5f2ed;
+  --color-muted: #a89f94;
+  --color-brand: #d97724;
+  --color-brand-soft: #2e2116;
+  --color-tile: #24201c;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 html,
 body {
+  color-scheme: dark;
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
@@ -23,12 +24,12 @@ body {
 /* Thin, unobtrusive scrollbars in side panels */
 .thin-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: #443c34 transparent;
 }
 
 @keyframes speak-pulse {
-  0%, 100% { box-shadow: 0 0 0 3px rgb(37 99 235 / 0.9); }
-  50% { box-shadow: 0 0 0 5px rgb(37 99 235 / 0.5); }
+  0%, 100% { box-shadow: 0 0 0 3px rgb(217 119 36 / 0.9); }
+  50% { box-shadow: 0 0 0 5px rgb(217 119 36 / 0.5); }
 }
 .speaking {
   animation: speak-pulse 1.2s ease-in-out infinite;

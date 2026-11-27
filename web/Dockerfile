@@ -1,4 +1,5 @@
-# Production image for the web app (UI + API routes). Built by infra/docker-compose.prod.yml.
+# Production image for the DAU Secure Call web app (UI + API routes).
+# Built by the root docker-compose.yml and infra/docker-compose.prod.yml.
 
 # 1) Install dependencies and build
 FROM node:24-alpine AS build

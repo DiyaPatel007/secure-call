@@ -18,8 +18,8 @@ services:
     environment:
       DOMAIN: ${DOMAIN}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./certs:/certs:ro # only needed if the college gives you certificate files
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro,Z
+      - ./certs:/certs:ro,Z # only needed if the college gives you certificate files
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [web, livekit]
@@ -37,7 +37,7 @@ services:
       - "3478:3478/udp" #  built-in TURN relay for strict NATs
       - "30000-30100:30000-30100/udp" # TURN relay ports
     volumes:
-      - ./livekit.prod.yaml:/etc/livekit.yaml:ro
+      - ./livekit.prod.yaml:/etc/livekit.yaml:ro,Z,Z
 
   web:
     build: ../web

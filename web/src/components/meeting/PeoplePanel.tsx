@@ -79,10 +79,10 @@ export function PeoplePanel({ people, waiting, amHost, waitingRoomOn, everyoneCa
           <Section title={`Waiting to join (${waiting.length})`} action={waiting.length > 1 ? { label: "Admit all", onClick: () => onModerate("admitAll") } : undefined}>
             {waiting.filter(match).map((p) => (
               <Row key={p.identity} p={p}>
-                <button onClick={() => onModerate("deny", { identity: p.identity })} className="rounded-full px-3 py-1 text-xs text-muted hover:bg-slate-100">
+                <button onClick={() => onModerate("deny", { identity: p.identity })} className="rounded-full px-3 py-1 text-xs text-muted hover:bg-stone-800">
                   Deny
                 </button>
-                <button onClick={() => onModerate("admit", { identity: p.identity })} className="rounded-full bg-brand px-3 py-1 text-xs font-medium text-white hover:bg-blue-700">
+                <button onClick={() => onModerate("admit", { identity: p.identity })} className="rounded-full bg-brand px-3 py-1 text-xs font-medium text-white hover:bg-brand/90">
                   Admit
                 </button>
               </Row>
@@ -95,7 +95,7 @@ export function PeoplePanel({ people, waiting, amHost, waitingRoomOn, everyoneCa
             {hands.filter(match).map((p, i) => (
               <Row key={p.identity} p={p} prefix={`${i + 1}.`}>
                 {amHost && (
-                  <button onClick={() => onModerate("lowerHand", { identity: p.identity })} className="rounded-full px-3 py-1 text-xs text-brand hover:bg-brand-soft">
+                  <button onClick={() => onModerate("lowerHand", { identity: p.identity })} className="rounded-full px-3 py-1 text-xs text-amber-300 hover:bg-brand-soft">
                     Lower
                   </button>
                 )}
@@ -144,7 +144,7 @@ function Section({ title, action, children }: { title: string; action?: { label:
 function Row({ p, prefix, children }: { p: Participant; prefix?: string; children?: React.ReactNode }) {
   const name = displayName(p);
   return (
-    <li className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-slate-50">
+    <li className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-stone-800/70">
       {prefix && <span className="w-4 text-xs text-muted">{prefix}</span>}
       <span className="grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold text-white" style={{ background: avatarColor(p.identity) }}>
         {initials(name)}
@@ -163,7 +163,7 @@ function Row({ p, prefix, children }: { p: Participant; prefix?: string; childre
 
 function SmallButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs hover:bg-slate-50">
+    <button onClick={onClick} className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs hover:bg-stone-800/70">
       {children}
     </button>
   );
@@ -193,7 +193,7 @@ function RemoveButton({ name, onConfirm }: { name: string; onConfirm: () => void
 
 function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} aria-label={label} title={label} className="grid size-8 place-items-center rounded-full text-muted hover:bg-slate-100 hover:text-ink">
+    <button onClick={onClick} aria-label={label} title={label} className="grid size-8 place-items-center rounded-full text-muted hover:bg-stone-800 hover:text-ink">
       {children}
     </button>
   );

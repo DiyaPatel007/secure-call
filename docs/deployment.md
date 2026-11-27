@@ -1,6 +1,8 @@
-# Deploying on the college server
+# Deploying on the college server (DAU)
 
-Everything runs on **one Linux server** with Docker, behind **one domain** (e.g. `meet.college.edu`).
+> **Note:** For local testing with both `livekit` and `web` in containers over HTTP (`http://localhost:3000`), use the root [`docker-compose.yml`](../docker-compose.yml) (`docker compose up -d --build`). This guide covers the **production** HTTPS setup using `infra/docker-compose.prod.yml`.
+
+Everything runs on **one Linux server** with Docker, behind **one domain** (e.g. `meet.dau.ac.in` or `meet.college.edu`).
 
 ```
 participants' browsers ──HTTPS/WSS 443──▶ Caddy ─┬─ /rtc, /twirp ─▶ LiveKit :7880 (signaling)

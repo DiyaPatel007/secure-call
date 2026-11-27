@@ -26,18 +26,18 @@ export function InfoPanel({ room, title, kind, inviteLink, hostLink, safetyCode,
       <Field label="Invite link" value={inviteLink} hint="Share through a channel you trust. The part after # is the meeting key." />
       {hostLink && <Field label="Your host link" value={hostLink} hint="Keep private: it allows managing the meeting." warn />}
 
-      <div className="space-y-2 rounded-2xl bg-green-50 p-4">
-        <p className="flex items-center gap-2 font-medium text-green-800">
+      <div className="space-y-2 rounded-2xl border border-emerald-800/40 bg-emerald-950/50 p-4">
+        <p className="flex items-center gap-2 font-medium text-emerald-300">
           <ShieldCheck size={18} /> End-to-end encrypted
         </p>
-        <p className="text-sm text-green-900">
+        <p className="text-sm text-emerald-200">
           Safety code: <strong className="font-mono tracking-wide" data-testid="safety-code">{safetyCode ?? "…"}</strong>
         </p>
-        <p className="text-xs text-green-900/80">
+        <p className="text-xs text-emerald-200/80">
           Everyone with the right key sees the same code. Read it out at the start; anyone seeing a different code has a
           different key and can&apos;t see or hear the meeting.
         </p>
-        <p className="text-xs text-green-900/60">Cipher: {mode === "xchacha20" ? "XChaCha20-Poly1305 (WebAssembly)" : mode === "aes-gcm" ? "AES-256-GCM" : mode}</p>
+        <p className="text-xs text-emerald-200/60">Cipher: {mode === "xchacha20" ? "XChaCha20-Poly1305 (WebAssembly)" : mode === "aes-gcm" ? "AES-256-GCM" : mode}</p>
       </div>
     </div>
   );
@@ -55,13 +55,13 @@ function Field({ label, value, hint, warn }: { label: string; value: string; hin
   return (
     <div className="space-y-1">
       <span className="text-sm font-medium">{label}</span>
-      <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${warn ? "border-amber-300 bg-amber-50" : "border-line bg-canvas"}`}>
+      <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${warn ? "border-amber-700/60 bg-amber-950/40" : "border-line bg-canvas"}`}>
         <input readOnly value={value} onFocus={(e) => e.target.select()} aria-label={label} className="min-w-0 flex-1 bg-transparent font-mono text-xs outline-none" />
-        <button onClick={copy} aria-label={`Copy ${label}`} className="rounded-lg p-1.5 text-muted hover:bg-white hover:text-ink">
-          {copied ? <Check size={16} className="text-green-600" /> : <Copy size={16} />}
+        <button onClick={copy} aria-label={`Copy ${label}`} className="rounded-lg p-1.5 text-muted hover:bg-stone-800 hover:text-ink">
+          {copied ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
         </button>
       </div>
-      <p className={`text-xs ${warn ? "text-amber-700" : "text-muted"}`}>{hint}</p>
+      <p className={`text-xs ${warn ? "text-amber-300" : "text-muted"}`}>{hint}</p>
     </div>
   );
 }

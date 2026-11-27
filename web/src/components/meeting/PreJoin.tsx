@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Image from "next/image";
 import { createLocalVideoTrack, type LocalVideoTrack } from "livekit-client";
 import { KeyRound, Lock, Mic, MicOff, Video, VideoOff } from "lucide-react";
 import { createTestPatternTrack } from "@/lib/testPattern";
@@ -108,12 +109,26 @@ export function PreJoin({ room, isHostLink, secret: initialSecret, testPattern, 
     `grid size-12 place-items-center rounded-full border transition ${on ? "border-white/30 bg-black/55 text-white backdrop-blur hover:bg-black/70" : "border-red-500 bg-red-500 text-white"}`;
 
   return (
-    <main className="mx-auto grid w-full max-w-5xl flex-1 items-center gap-8 px-4 py-8 md:grid-cols-[1.4fr_1fr]">
-      <div className="relative aspect-video overflow-hidden rounded-3xl bg-slate-800">
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6 sm:px-6">
+      <header className="mb-6 flex items-center gap-3">
+        <span className="rounded-xl bg-white/95 px-2.5 py-1.5 shadow-sm">
+          <Image
+            src="/dau.png"
+            alt="Dhirubhai Ambani University (formerly DA-IICT)"
+            width={1115}
+            height={855}
+            unoptimized
+            className="h-9 w-auto"
+          />
+        </span>
+        <span className="pl-1 text-sm font-semibold text-ink">DAU Secure Call</span>
+      </header>
+      <div className="grid flex-1 items-center gap-8 md:grid-cols-[1.4fr_1fr]">
+      <div className="relative aspect-video overflow-hidden rounded-3xl bg-stone-900">
         {camera && !previewError ? (
           <video ref={videoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${testPattern ? "" : "-scale-x-100"}`} />
         ) : (
-          <div className="grid h-full place-items-center text-center text-slate-300">
+          <div className="grid h-full place-items-center text-center text-stone-300">
             <div className="space-y-3">
               <span
                 className="mx-auto grid size-20 place-items-center rounded-full text-2xl font-semibold text-white"
@@ -161,7 +176,7 @@ export function PreJoin({ room, isHostLink, secret: initialSecret, testPattern, 
             <span className="font-mono">{room}</span>
           </p>
           {info && !info.exists && !isHostLink && (
-            <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <p className="mt-2 rounded-xl border border-amber-800/50 bg-amber-950/50 px-3 py-2 text-sm text-amber-200">
               This meeting hasn&apos;t started yet, or it has ended.
             </p>
           )}
@@ -202,7 +217,7 @@ export function PreJoin({ room, isHostLink, secret: initialSecret, testPattern, 
         <button
           type="submit"
           disabled={busy || !name.trim() || !secret}
-          className="w-full rounded-full bg-brand py-3 font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+          className="w-full rounded-full bg-brand py-3 font-medium text-white hover:bg-brand/90 disabled:opacity-60"
         >
           {busy ? "Joining…" : isHostLink ? "Start meeting" : "Join now"}
         </button>
@@ -211,6 +226,7 @@ export function PreJoin({ room, isHostLink, secret: initialSecret, testPattern, 
           <Lock size={12} /> End-to-end encrypted. The key never leaves your browser.
         </p>
       </form>
+      </div>
     </main>
   );
 }

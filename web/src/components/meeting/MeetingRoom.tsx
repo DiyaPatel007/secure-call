@@ -50,7 +50,7 @@ export function MeetingRoom({ roomCode }: { roomCode: string }) {
         <Loader2 size={32} className="animate-spin text-brand" />
         <h1 className="text-2xl font-semibold">Asking to join…</h1>
         <p className="text-muted">You&apos;ll join the meeting when the host lets you in.</p>
-        <button onClick={cls.leave} className="rounded-full border border-line px-5 py-2 text-sm hover:bg-white">
+        <button onClick={cls.leave} className="rounded-full border border-line px-5 py-2 text-sm hover:bg-surface">
           Cancel
         </button>
       </Centered>
@@ -64,11 +64,11 @@ export function MeetingRoom({ roomCode }: { roomCode: string }) {
         <h1 className="text-2xl font-semibold">{cls.error ?? "You left the meeting."}</h1>
         <div className="flex gap-3">
           {last && (
-            <button onClick={() => join(last)} className="rounded-full border border-line px-5 py-2 text-sm hover:bg-white">
+            <button onClick={() => join(last)} className="rounded-full border border-line px-5 py-2 text-sm hover:bg-surface">
               Rejoin
             </button>
           )}
-          <Link href="/" className="rounded-full bg-brand px-5 py-2 text-sm text-white hover:bg-blue-700">
+          <Link href="/" className="rounded-full bg-brand px-5 py-2 text-sm text-white hover:bg-brand/90">
             Return to home screen
           </Link>
         </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { Track, type Participant } from "livekit-client";
 import { ChevronLeft, ChevronRight, Lock, Volume2, WifiOff, X } from "lucide-react";
 import type { useMeeting } from "@/hooks/useMeeting";
@@ -116,12 +117,22 @@ export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: P
     <div className="flex h-dvh flex-col overflow-hidden">
       {/* top bar */}
       <header className="flex items-center gap-3 px-4 pt-3 text-sm">
+        <span className="shrink-0 rounded-lg bg-white/95 px-2 py-1 shadow-sm">
+          <Image
+            src="/dau.png"
+            alt="DAU"
+            width={1115}
+            height={855}
+            unoptimized
+            className="h-6 w-auto"
+          />
+        </span>
         <span className="truncate font-medium">{cls.title}</span>
         <span className="hidden text-muted sm:inline">{clock}</span>
         <span className="hidden font-mono text-muted md:inline">{roomCode}</span>
         <button
           onClick={() => setPanel("info")}
-          className={`ml-auto flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${encrypted ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-800"}`}
+          className={`ml-auto flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${encrypted ? "border-emerald-800/50 bg-emerald-950/60 text-emerald-300" : "border-amber-800/50 bg-amber-950/60 text-amber-300"}`}
           title="Encryption details"
         >
           <Lock size={13} /> {encrypted ? "End-to-end encrypted" : cls.mode === "eavesdropper" ? "Eavesdropper demo (no key)" : `Not encrypted (${cls.mode})`}
@@ -192,11 +203,11 @@ export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: P
 
           {pages > 1 && (
             <div className="flex items-center justify-center gap-2 text-sm text-muted">
-              <button onClick={() => setPage(Math.max(0, currentPage - 1))} disabled={currentPage === 0} aria-label="Previous page" className="rounded-full p-1 hover:bg-slate-200 disabled:opacity-30">
+              <button onClick={() => setPage(Math.max(0, currentPage - 1))} disabled={currentPage === 0} aria-label="Previous page" className="rounded-full p-1 hover:bg-stone-800 disabled:opacity-30">
                 <ChevronLeft size={18} />
               </button>
               Page {currentPage + 1} of {pages}
-              <button onClick={() => setPage(Math.min(pages - 1, currentPage + 1))} disabled={currentPage >= pages - 1} aria-label="Next page" className="rounded-full p-1 hover:bg-slate-200 disabled:opacity-30">
+              <button onClick={() => setPage(Math.min(pages - 1, currentPage + 1))} disabled={currentPage >= pages - 1} aria-label="Next page" className="rounded-full p-1 hover:bg-stone-800 disabled:opacity-30">
                 <ChevronRight size={18} />
               </button>
             </div>
@@ -209,7 +220,7 @@ export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: P
               <h2 className="text-lg font-medium">
                 {panel === "people" ? "People" : panel === "chat" ? "In-call messages" : panel === "info" ? "Meeting details" : "Diagnostics"}
               </h2>
-              <button onClick={() => setPanel(null)} aria-label="Close panel" className="rounded-full p-2 text-muted hover:bg-slate-100">
+              <button onClick={() => setPanel(null)} aria-label="Close panel" className="rounded-full p-2 text-muted hover:bg-stone-800">
                 <X size={18} />
               </button>
             </div>
@@ -273,6 +284,10 @@ export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: P
 }
 
 function Banner({ tone, children }: { tone: "amber" | "blue" | "red"; children: React.ReactNode }) {
-  const cls = { amber: "bg-amber-50 text-amber-900", blue: "bg-brand-soft text-blue-900", red: "bg-red-50 text-red-800" }[tone];
+  const cls = {
+    amber: "border border-amber-800/50 bg-amber-950/60 text-amber-200",
+    blue: "border border-amber-800/50 bg-brand-soft text-amber-200",
+    red: "border border-red-800/50 bg-red-950/60 text-red-200",
+  }[tone];
   return <div className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm ${cls}`}>{children}</div>;
 }

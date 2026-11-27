@@ -1,7 +1,7 @@
-# Secure Call
+# DAU Secure Call
 
-End-to-end encrypted video meetings for an institution: **lectures and online classes** (up to
-~350 people), **faculty meetings**, committees and other discussions. Video, audio, screen sharing and
+End-to-end encrypted video meetings for **Dhirubhai Ambani University (formerly DA-IICT)**: **lectures and online classes** (up to
+~350 people), **faculty meetings**, Senate, committees, and other discussions. Video, audio, screen sharing and
 chat are encrypted in each browser, so the server (LiveKit SFU) only forwards bytes it cannot read.
 
 | Meeting type | Waiting room | Who can share screen | Participants' camera at join |
@@ -26,15 +26,33 @@ room, toggle "everyone can share screen", end the meeting.
 
 ## Folder layout
 
-| Folder | What it is | Owner |
+| Folder / File | What it is | Owner |
 | --- | --- | --- |
+| `docker-compose.yml` | Root Docker Compose: runs `livekit` + containerized `web` together (SELinux `:Z` compatible) | Diya Patel |
 | `infra/` | LiveKit (dev + production), Caddy (HTTPS), production Docker Compose | Diya Patel |
+| `web/Dockerfile` | Multi-stage Node 24 Alpine image for the Next.js standalone app | Diya Patel |
 | `web/src/app/api/`, `web/src/server/` | Node.js API inside Next.js: meetings, tokens, host actions | Diya Patel |
-| `web/src/app/`, `web/src/components/`, `web/src/hooks/` | User interface and meeting logic | Shreyash Dutta |
+| `web/src/app/`, `web/src/components/`, `web/src/hooks/` | Dark-mode DAU-branded user interface (`web/public/dau.png`) and meeting logic | Shreyash Dutta |
 | `web/src/crypto/` | E2EE pipeline: worker, ciphers, frame format, keys, encrypted chat | Yug Tejani |
 | `docs/` | Architecture, message contract, validation, deployment, presentation, **full project guide (PDF)** | everyone |
 
-## Run it locally (Windows, PowerShell)
+## Run with Docker Compose (recommended)
+
+From the project root (starts both LiveKit SFU and the containerized `web` app, using `.env` and SELinux-compatible `:Z` bind mounts):
+
+```bash
+docker compose up -d --build
+```
+
+> **Note:** If you previously started LiveKit from `infra/`, stop it first (`docker compose -f infra/docker-compose.yml down`) so port `7880` is free.
+
+Then open http://localhost:3000 (choose **Meeting** or **Lecture / class**, create it, and share the invite link). To stop:
+
+```bash
+docker compose down
+```
+
+## Run it locally (without Docker for web)
 
 Prerequisites: Docker Desktop running, Node.js 20.6+, Chrome 141+ / Firefox / Safari.
 

@@ -33,7 +33,7 @@ function TileInner({ participant, version, source = Track.Source.Camera, speakin
     <div
       data-identity={participant.identity}
       data-source={isScreen ? "screen" : "camera"}
-      className={`relative h-full w-full overflow-hidden rounded-2xl ${isScreen ? "bg-slate-900" : "bg-tile"} ${speaking && !isScreen ? "speaking" : ""}`}
+      className={`relative h-full w-full overflow-hidden rounded-2xl ${isScreen ? "bg-stone-950" : "bg-tile"} ${speaking && !isScreen ? "speaking" : ""}`}
     >
       {track ? (
         <video
