@@ -1,8 +1,6 @@
-# DAU Secure Call
+# DAU LMS & Secure Call
 
-End-to-end encrypted video meetings for **Dhirubhai Ambani University (formerly DA-IICT)**: **lectures and online classes** (up to
-~350 people), **faculty meetings**, Senate, committees, and other discussions. Video, audio, screen sharing and
-chat are encrypted in each browser, so the server (LiveKit SFU) only forwards bytes it cannot read.
+Self-hosted, white-label **Learning Management System (LMS)** and **end-to-end encrypted (E2EE) video conferencing** platform for **Dhirubhai Ambani University (formerly DA-IICT)**. Combines Google Classroom's fast daily teaching workflow, Moodle's institutional student/faculty directory and weighted gradebook, automatic Light/Dark OKLCH theming extracted from the institute logo, and LiveKit + Web Worker E2EE live classes.
 
 | Meeting type | Waiting room | Who can share screen | Participants' camera at join |
 | --- | --- | --- | --- |
@@ -28,13 +26,15 @@ room, toggle "everyone can share screen", end the meeting.
 
 | Folder / File | What it is | Owner |
 | --- | --- | --- |
-| `docker-compose.yml` | Root Docker Compose: runs `livekit` + containerized `web` together (SELinux `:Z` compatible) | Diya Patel |
+| `docker-compose.yml` | Root Docker Compose: runs `livekit` + `postgres` (PostgreSQL 17) + containerized `web` together | Diya Patel |
 | `infra/` | LiveKit (dev + production), Caddy (HTTPS), production Docker Compose | Diya Patel |
 | `web/Dockerfile` | Multi-stage Node 24 Alpine image for the Next.js standalone app | Diya Patel |
-| `web/src/app/api/`, `web/src/server/` | Node.js API inside Next.js: meetings, tokens, host actions | Diya Patel |
-| `web/src/app/`, `web/src/components/`, `web/src/hooks/` | Dark-mode DAU-branded user interface (`web/public/dau.png`) and meeting logic | Shreyash Dutta |
+| `web/src/db/` | Drizzle ORM PostgreSQL schema (`schema.ts`), connection pool (`index.ts`), and seed (`seed.ts`) | — |
+| `web/src/lib/` | Auth/RBAC sessions (`auth/session.ts`) and `sharp` OKLCH logo color extractor (`branding/color-extract.ts`) | — |
+| `web/src/app/api/`, `web/src/server/` | Node.js API: auth, admin branding/users/academics, courses, assignments, calendar `.ics`, LiveKit webhooks & tokens | Diya Patel |
+| `web/src/app/`, `web/src/components/`, `web/src/hooks/` | Dynamic Light/Dark LMS UI (`/login`, `/dashboard`, `/courses/*`, `/calendar`, `/admin/*`) and E2EE meeting UI (`/m/[room]`) | Shreyash Dutta |
 | `web/src/crypto/` | E2EE pipeline: worker, ciphers, frame format, keys, encrypted chat | Yug Tejani |
-| `docs/` | Architecture, message contract, validation, deployment, presentation, **full project guide (PDF)** | everyone |
+| `docs/` | LMS guide (`docs/lms.md`), architecture, message contract, validation, deployment, presentation, **full project guide (PDF)** | everyone |
 
 ## Run with Docker Compose (recommended)
 
@@ -101,7 +101,8 @@ The **Diagnostics** button (activity icon) shows per-stream crypto statistics an
 
 ## Documentation
 
-- **[docs/guide/project-guide.pdf](docs/guide/project-guide.pdf): the complete explanation of the project, start to finish**
+- **[docs/lms.md](docs/lms.md): LMS architecture, database schema, theming, and API reference**
+- **[docs/guide/project-guide.pdf](docs/guide/project-guide.pdf): the complete explanation of the E2EE call engine, start to finish**
 - [docs/architecture.md](docs/architecture.md): architecture summary
 - [docs/message-contract.md](docs/message-contract.md): main thread and worker messages
 - [docs/validation.md](docs/validation.md): test procedures and measured results

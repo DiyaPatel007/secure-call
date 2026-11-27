@@ -2,9 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Copy, GraduationCap, Keyboard, Lock, Users } from "lucide-react";
 import { meetingLink, generateRoomSecret, rememberMeetingSecrets } from "@/crypto/keys";
+import { ThemeToggle } from "@/components/theme/ThemeProvider";
 
 type Kind = "lecture" | "meeting";
 
@@ -109,6 +111,22 @@ export default function Home() {
             <span className="block text-xs text-muted">Dhirubhai Ambani University · formerly DA-IICT</span>
           </div>
         </div>
+        <nav className="flex items-center gap-2.5">
+          <Link
+            href="/dashboard"
+            className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-brand"
+          >
+            LMS Dashboard
+          </Link>
+
+          <Link
+            href="/login"
+            className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-on-brand transition-opacity hover:opacity-90"
+          >
+            Sign In
+          </Link>
+          <ThemeToggle />
+        </nav>
       </header>
 
       <section className="grid flex-1 items-center gap-10 py-10 md:grid-cols-2">

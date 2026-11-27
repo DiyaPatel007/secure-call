@@ -15,15 +15,37 @@ services:
     volumes:
       - ./infra/livekit.yaml:/etc/livekit.yaml:ro,Z
 
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lms_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-dau_lms}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lms} -d ${POSTGRES_DB:-dau_lms}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   web:
     build:
-      context: ./web
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: web/Dockerfile
     restart: unless-stopped
     ports:
       - "3000:3000"
     depends_on:
-      - livekit
+      livekit:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    volumes:
+      - lms_storage:/app/data/uploads
     environment:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-dev-only-secret-change-me-before-deploying-0001}
@@ -31,3 +53,10 @@ services:
       LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL:-ws://localhost:7880}
       HOST_KEY_SECRET: ${HOST_KEY_SECRET:-dev-only-host-key-secret-change-me}
       MAX_PARTICIPANTS: ${MAX_PARTICIPANTS:-400}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://lms:lms_dev_password@postgres:5432/dau_lms}
+      SESSION_SECRET: ${SESSION_SECRET:-dev-only-session-secret-change-me-in-prod}
+      UPLOAD_DIR: ${UPLOAD_DIR:-/app/data/uploads}
+
+volumes:
+  pg_data:
+  lms_storage:
