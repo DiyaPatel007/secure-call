@@ -1,0 +1,209 @@
+# REST API Reference
+
+All API routes live under `web/src/app/api/` and are served from `/api/*`.
+
+- **Authentication:** Protected LMS endpoints require an HTTP-only `lms_session` cookie issued by `POST /api/auth/login`.
+- **Meeting Moderation:** Live meeting moderation endpoints use the HMAC-SHA256 `hostKey` issued when creating a meeting or live course session.
+- **Content-Type:** JSON (`application/json`) unless noted otherwise (e.g., `multipart/form-data` for logo upload, `text/calendar` for `.ics`).
+
+---
+
+## 1. Authentication & User Preferences
+
+### `POST /api/auth/login`
+Authenticate with email or username and password. Sets the HTTP-only `lms_session` cookie (7-day TTL).
+- **Body:** `{ "identifier": "admin@dau.ac.in", "password": "..." }`
+- **Response (`200`):** `{ "user": { "id", "email", "username", "fullName", "role", "themePreference" } }`
+- **Errors:** `400` invalid input, `401` invalid credentials, `403` account not `active`.
+
+### `POST /api/auth/logout`
+Deletes the current session from PostgreSQL and clears `lms_session`.
+- **Response (`200`):** `{ "ok": true }`
+
+### `GET /api/auth/me`
+Returns the currently authenticated user from `lms_session`.
+- **Response (`200`):** `{ "user": SessionUser }` (or `401` `{ "user": null }`).
+
+### `PATCH /api/me/preferences`
+Updates the authenticated user's theme preference.
+- **Body:** `{ "themePreference": "light" | "dark" | "system" }`
+- **Response (`200`):** `{ "ok": true, "themePreference": "..." }`
+
+---
+
+## 2. Admin Console Endpoints
+*All `/api/admin/*` endpoints (except `GET /api/admin/branding`) require `super_admin` or `admin` role (`403 Forbidden` otherwise).*
+
+### `GET /api/admin/users`
+Search and filter the user directory (returns up to 200 users).
+- **Query params:** `?q=<name|email|rollNo|username>&role=<super_admin|admin|faculty|staff|student|all>`
+- **Response (`200`):** `{ "users": [...] }`
+
+### `POST /api/admin/users`
+Create a single user account.
+- **Body:**
+  ```json
+  {
+    "email": "jane.doe@dau.ac.in",
+    "username": "jane.doe",
+    "fullName": "Jane Doe",
+    "role": "faculty",
+    "studentRollNo": null,
+    "employeeId": "EMP-102",
+    "password": "OptionalMin8CharsPassword"
+  }
+  ```
+  *(If `password` is omitted, defaults to `Welcome@123`.)*
+- **Response (`201`):** `{ "user": { "id", "email", "username", "fullName", "role", "studentRollNo", "status" } }`
+
+### `POST /api/admin/users/import`
+Bulk-import users from CSV text. Imported users receive the default password `Welcome@123` (`scrypt`-hashed); duplicate emails/usernames are skipped (`onConflictDoNothing`).
+- **Body:**
+  ```json
+  {
+    "csv": "email,fullName,role,studentRollNo,username\n202401001@dau.ac.in,Aarav Shah,student,202401001,aarav.shah"
+  }
+  ```
+- **Response (`200`):** `{ "imported": 1, "errors": [] }`
+
+### `GET /api/admin/branding`
+*(Public read)* Returns the active `institute_settings` row (or default DAU palette).
+
+### `PATCH /api/admin/branding`
+Update institutional branding metadata and regenerate Light/Dark OKLCH theme tokens from `primaryHex` and `accentHex`.
+- **Body (all fields optional):**
+  `{ name, shortName, platformTitle, tagline, loginWelcome, supportEmail, footerText, primaryHex, accentHex, defaultTheme }`
+- **Response (`200`):** `{ "settings": { ... } }`
+
+### `POST /api/admin/branding/logo`
+Upload an institutional logo (`multipart/form-data`, field name `logo`, max 5 MB). Runs `sharp` OKLCH palette extraction and updates `institute_settings`.
+- **Response (`200`):** `{ "settings": {...}, "swatches": [...], "primaryHex": "#...", "accentHex": "#..." }`
+
+### `GET /api/admin/academics`
+Returns all `departments`, `programs`, `terms`, and `cohorts`.
+
+### `POST /api/admin/academics`
+Create a Department, Academic Term, or Cohort using a discriminated `kind` field:
+- **Department:** `{ "kind": "department", "code": "CS", "name": "Computer Science" }`
+- **Academic Term:** `{ "kind": "term", "code": "2027-SPRING", "name": "Spring 2027", "startDate": "2027-01-05", "endDate": "2027-05-15", "isCurrent": true }`
+- **Cohort:** `{ "kind": "cohort", "programId": "<uuid>", "termId": "<uuid|null>", "name": "BTech-2027", "graduationYear": 2027 }`
+- **Response (`201`):** `{ "created": { ... } }`
+
+### `GET / POST / PATCH / DELETE /api/admin/courses/:courseId/enrollments`
+Re-exports `/api/courses/:courseId/enrollments` for admin console convenience.
+
+---
+
+## 3. Courses, Enrollments & Classroom
+
+### `GET /api/courses`
+Lists courses for the authenticated user. Admins see all courses unless `?scope=mine` is passed. Pass `?archived=true` to include archived courses.
+- **Response (`200`):** `{ "courses": [...] }`
+
+### `POST /api/courses`
+*(Requires `faculty`, `admin`, or `super_admin`)* Creates a course with an auto-generated 7-character `joinCode`.
+- **Body:** `{ code, title, section?, description?, bannerColor?, departmentId?, termId?, instructorIds?, studentIds? }`
+- **Response (`201`):** `{ "course": { ... } }`
+
+### `POST /api/courses/join`
+Allows any authenticated user to join a course as a `student` using its `joinCode`.
+- **Body:** `{ "joinCode": "ABC1234" }`
+- **Response (`200`):** `{ "course": { ... } }`
+
+### `GET / PATCH / DELETE /api/courses/:courseId`
+- `GET`: Returns course details, user's `courseRole`, and `canManage` flag.
+- `PATCH` (`canManage`): Update course metadata, `isArchived`, `isPublished`, or `{ "regenerateJoinCode": true }`.
+- `DELETE` (`admin`, primary `instructor`, or `createdBy`): Deletes the course.
+
+### `GET / POST / PATCH / DELETE /api/courses/:courseId/enrollments`
+- `GET`: Returns active course roster.
+- `POST` (`canManage`): Enrolls users using any of these payload shapes:
+  - `{ userId, courseRole? }`
+  - `{ email, courseRole? }`
+  - `{ studentRollNo, courseRole? }`
+  - `{ userIds: [...], courseRole? }`
+  - `{ identifiers: [...], courseRole? }` *(matches email, username, roll no, or employee ID)*
+  - `{ cohortId, courseRole? }`
+  - `{ enrollments: [{ userId?, email?, studentRollNo?, courseRole? }] }`
+- `PATCH` (`canManage`): Update `{ userId, courseRole?, status? }`.
+- `DELETE` (`canManage`): Remove enrollment via `?userId=<uuid>` or body `{ userId }`.
+
+### `GET /api/courses/:courseId/candidates`
+*(Requires `canManage`)* Search active platform users for enrollment (`?q=...&role=...`).
+
+---
+
+## 4. Course Stream, Topics, Materials & Assignments
+
+### `GET / POST / PATCH / DELETE /api/courses/:courseId/stream`
+- `GET`: Lists stream posts (pinned first, then newest) with nested `comments`.
+- `POST`: Create an `announcement` (teaching staff only) or `discussion` (`{ kind?, title?, bodyMd, pinned?, allowComments? }`).
+- `PATCH` (`canManage`): Pin/unpin or edit a post (`{ postId, pinned?, bodyMd?, title? }`).
+- `DELETE`: Delete a post (`?postId=<uuid>`) by teaching staff or the post's author.
+
+### `POST /api/courses/:courseId/stream/:postId/comments`
+Add a comment (`{ "bodyMd": "..." }`) to a stream post (when `allowComments` is true or user is teaching staff).
+
+### `GET / POST / DELETE /api/courses/:courseId/topics`
+Manage classwork topics (`?topicId=<uuid>` for `DELETE`).
+
+### `GET / POST / DELETE /api/courses/:courseId/materials`
+Manage course materials and external links (`{ title, descriptionMd?, topicId?, externalLinks: [{ label, url }] }`; `?materialId=<uuid>` for `DELETE`).
+
+### `GET / POST / DELETE /api/courses/:courseId/assignments`
+Manage course assignments (`{ title, instructionsMd?, topicId?, maxPoints?, dueAt?, submissionMode? }`; `?assignmentId=<uuid>` for `DELETE`). Notifies enrolled students on creation.
+
+### `GET /api/assignments/:assignmentId/submissions`
+- **Students:** Returns their own submission.
+- **Teaching staff (`canManage`):** Returns full `rosterSubmissions` merged across all active students.
+
+### `POST /api/assignments/:assignmentId/submit`
+Student submission workflow (`{ action: "turn_in" | "unsubmit", textContent?, linkUrl? }`). Automatically marks `late` if submitted past `dueAt`.
+
+### `POST /api/assignments/:assignmentId/grade`
+*(Requires `canManage`)* Grade a student's work (`{ submissionId?, studentId?, score, feedbackMd?, returnToStudent? }`). Sends a notification when `returnToStudent` is true.
+
+---
+
+## 5. Attendance, Calendar & Live E2EE Classes
+
+### `GET / POST /api/courses/:courseId/attendance`
+- `GET`: Teaching staff receive all sessions, records, and student list; students receive sessions and their own records.
+- `POST` (`canManage`):
+  - Create session: `{ "action": "create_session", "title": "...", "mode": "in_person" | "live_e2ee" }`
+  - Mark attendance: `{ "action": "mark", "sessionId": "<uuid>", "records": [{ "studentId": "<uuid>", "status": "present" | "late" | "absent" | "excused" }] }`
+
+### `GET / POST / PATCH /api/courses/:courseId/live`
+- `GET`: Lists the 20 most recent `course_live_sessions`.
+- `POST` (`canManage`): Creates a LiveKit lecture room, `course_live_sessions` row, and `attendance_sessions` row (`mode: "live_e2ee"`), returning `{ liveSession, attendanceSession, room, hostKey, title }`.
+- `PATCH` (`canManage`): Ends a live session (`{ "sessionId": "<uuid>" }`) and stamps `endedAt` on the linked attendance session.
+
+### `GET /api/calendar/ics`
+Generates and downloads an RFC 5545 `text/calendar` (`dau-lms-calendar.ics`) feed of upcoming assignment deadlines for the authenticated user's courses.
+
+---
+
+## 6. Standalone E2EE Meetings & LiveKit Integration
+
+### `POST /api/meetings`
+Creates an instant E2EE LiveKit room without requiring an LMS course.
+- **Body:** `{ "title"?: "...", "kind"?: "lecture" | "meeting", "waitingRoom"?: boolean }`
+- **Response (`200`):** `{ "room": "abc-defg-hij", "hostKey": "...", "title": "...", "kind": "..." }`
+
+### `POST /api/meeting-info`
+Returns non-secret room metadata for the pre-join screen.
+- **Body:** `{ "room": "abc-defg-hij" }`
+- **Response (`200`):** `{ "exists": true, "title": "...", "kind": "..." }` (or `{ "exists": false }`).
+
+### `POST /api/token`
+Issues a signed LiveKit JWT access token. **Never receives the E2EE `#key` secret.**
+- **Body:** `{ "room": "abc-defg-hij", "name": "Alice", "hostKey"?: "..." }`
+- **Response (`200`):** `{ "token", "url", "identity", "role": "host" | "participant", "title", "kind", "waiting" }`
+
+### `POST /api/moderate`
+*(Requires valid `hostKey`)* Executes host moderation actions on a LiveKit room.
+- **Body:** `{ "room": "...", "hostKey": "...", "action": "<action>", "identity"?: "...", "enabled"?: boolean }`
+- **Supported `action` values:** `admit`, `admitAll`, `deny`, `remove`, `mute`, `muteAll`, `lowerHand`, `lowerAllHands`, `setWaitingRoom`, `setEveryoneCanShare`, `end`.
+
+### `POST /api/webhooks/livekit`
+Receives signed LiveKit webhook events (`WebhookReceiver`). Processes `participant_joined` and `participant_left` to automatically record attendance durations in `attendance_records`.

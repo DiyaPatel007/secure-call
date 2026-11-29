@@ -1,110 +1,174 @@
 # DAU LMS & Secure Call
 
-Self-hosted, white-label **Learning Management System (LMS)** and **end-to-end encrypted (E2EE) video conferencing** platform for **Dhirubhai Ambani University (formerly DA-IICT)**. Combines Google Classroom's fast daily teaching workflow, Moodle's institutional student/faculty directory and weighted gradebook, automatic Light/Dark OKLCH theming extracted from the institute logo, and LiveKit + Web Worker E2EE live classes.
+**A self-hosted, white-label Learning Management System (LMS) and end-to-end encrypted (E2EE) live video conferencing platform — built for universities, colleges, and privacy-first institutions.**
 
-| Meeting type | Waiting room | Who can share screen | Participants' camera at join |
-| --- | --- | --- | --- |
-| **Meeting** (faculty, committee, general) | off by default | everyone | on |
-| **Lecture / class** | on by default | host only | off |
+DAU LMS & Secure Call combines a modern daily teaching workflow (course streams, classwork, assignments, weighted gradebook, attendance tracking, and `.ics` calendar feeds) with a high-scale, zero-knowledge LiveKit video classroom where **audio, video, and in-meeting chat are encrypted end-to-end in the browser before ever reaching the media server**.
 
-Everyone joins with the microphone off. The host can change the waiting room and screen-sharing
-rules at any time from the People panel.
+---
 
-**Host controls:** admit / deny / admit all, mute one or all, remove, lower hands, toggle waiting
-room, toggle "everyone can share screen", end the meeting.
-**Everyone:** camera, microphone, screen sharing (when allowed), raise hand, encrypted chat.
+## Key Capabilities
 
-## Team
+### 1. Zero-Knowledge End-to-End Encrypted (E2EE) Video & Audio
+- **Client-Side Frame Encryption:** Every encoded VP8 video frame and Opus audio frame is intercepted in a dedicated Web Worker (`RTCRtpScriptTransform`) and encrypted with **AES-256-GCM** (WebCrypto hardware-accelerated) or **XChaCha20-Poly1305** (libsodium WebAssembly) before leaving the browser.
+- **Out-of-Band Key Exchange:** Meeting secrets are generated in the host's browser and shared via the URL `#fragment` (`#key=...`). Browsers never transmit URL fragments to servers, keeping both the web backend and the LiveKit SFU completely blind to media and chat keys.
+- **12-Digit Safety Code:** Participants verify session integrity via a SHA-256-derived 12-digit safety code.
+- **Encrypted In-Call Chat:** Chat messages are encrypted with an HKDF-derived AES-256-GCM key over LiveKit's data channel.
+- **Built for Large Lectures (300–400+ Participants):** Pagination-based gallery (4–16 tiles per page), presenter layout, viewport-only video subscription (`autoSubscribe: false` + `setVisible`), VP8 simulcast, dynacast, and single-port UDP multiplexing (`7882/udp`).
 
-| Member | Role |
-| --- | --- |
-| **Diya Patel** | Infrastructure & signaling: LiveKit, TURN, Caddy, Docker, Node.js API |
-| **Shreyash Dutta** | Frontend: user interface and meeting logic |
-| **Yug Tejani** | Cryptography & parallel pipeline: Insertable Streams, Web Worker, ciphers, WASM, key exchange |
+### 2. Full-Featured Learning Management System (LMS)
+- **Course Workspace:** Course Stream (announcements, pinned posts, discussions, comments), Classwork (topics, materials, assignments with `file_upload`, `rich_text`, `url`, `code_snippet`, `in_person`, or `mixed` modes), Roster, Gradebook Matrix, and Attendance Register.
+- **Live Class Integration & Auto-Attendance:** Faculty launch E2EE live lectures directly from a course. LiveKit webhooks (`POST /api/webhooks/livekit`) automatically log student `joined_at`, `left_at`, and `duration_seconds` into PostgreSQL.
+- **Calendar & Notifications:** Integrated LMS calendar with downloadable `.ics` feeds (`GET /api/calendar/ics`) and in-app notifications for enrollments, announcements, assignments, and grades.
 
-## Folder layout
+### 3. White-Label Branding & Automatic OKLCH Theme Engine
+- **Logo-to-Theme Extraction:** Upload an institutional logo in the Admin Console and `sharp` automatically extracts perceptual **OKLCH** color swatches and generates WCAG AA (`>= 4.5:1` contrast) **Light** and **Dark** theme token sets.
+- **Zero-FOUC Persistence:** Pre-hydration theme loading from `localStorage` paired with per-user database preference syncing (`light`, `dark`, `system`).
 
-| Folder / File | What it is | Owner |
-| --- | --- | --- |
-| `docker-compose.yml` | Root Docker Compose: runs `livekit` + `postgres` (PostgreSQL 17) + containerized `web` together | Diya Patel |
-| `infra/` | LiveKit (dev + production), Caddy (HTTPS), production Docker Compose | Diya Patel |
-| `web/Dockerfile` | Multi-stage Node 24 Alpine image for the Next.js standalone app | Diya Patel |
-| `web/src/db/` | Drizzle ORM PostgreSQL schema (`schema.ts`), connection pool (`index.ts`), and seed (`seed.ts`) | — |
-| `web/src/lib/` | Auth/RBAC sessions (`auth/session.ts`) and `sharp` OKLCH logo color extractor (`branding/color-extract.ts`) | — |
-| `web/src/app/api/`, `web/src/server/` | Node.js API: auth, admin branding/users/academics, courses, assignments, calendar `.ics`, LiveKit webhooks & tokens | Diya Patel |
-| `web/src/app/`, `web/src/components/`, `web/src/hooks/` | Dynamic Light/Dark LMS UI (`/login`, `/dashboard`, `/courses/*`, `/calendar`, `/admin/*`) and E2EE meeting UI (`/m/[room]`) | Shreyash Dutta |
-| `web/src/crypto/` | E2EE pipeline: worker, ciphers, frame format, keys, encrypted chat | Yug Tejani |
-| `docs/` | LMS guide (`docs/lms.md`), architecture, message contract, validation, deployment, presentation, **full project guide (PDF)** | everyone |
+### 4. Institutional Admin Console & RBAC
+- **Role-Based Access Control:** `super_admin`, `admin`, `faculty`, `staff`, and `student` system roles, plus per-course roles (`instructor`, `co_instructor`, `ta`, `student`, `auditor`).
+- **Bulk Operations:** CSV user import (`POST /api/admin/users/import`), cohort-based course enrollment, and single/batch user provisioning.
+- **Security & Audit Logs:** Immutable audit trail of administrative and security events (`/admin/security`).
 
-## Run with Docker Compose (recommended)
+---
 
-From the project root (starts both LiveKit SFU and the containerized `web` app, using `.env` and SELinux-compatible `:Z` bind mounts):
+## Quick Start (Docker Compose — Recommended)
+
+Start the full stack (**LiveKit SFU**, **PostgreSQL 17**, and the **Next.js 16** standalone web app with automatic database migrations and seeding):
 
 ```bash
 docker compose up -d --build
 ```
 
-> **Note:** If you previously started LiveKit from `infra/`, stop it first (`docker compose -f infra/docker-compose.yml down`) so port `7880` is free.
+> **Note:** If you previously ran LiveKit standalone from `infra/`, stop it first (`docker compose -f infra/docker-compose.yml down`) so port `7880` is available.
 
-Then open http://localhost:3000 (choose **Meeting** or **Lecture / class**, create it, and share the invite link). To stop:
+Once running:
+- **LMS Login:** `http://localhost:3000/login`
+  - **Default Super Admin:** `admin@dau.ac.in` / `Admin@12345` *(change immediately in production via `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`)*
+- **Instant E2EE Meeting / Lecture:** `http://localhost:3000`
+- **Admin Console:** `http://localhost:3000/admin/courses` *(requires `admin` or `super_admin` login)*
 
+To stop the stack:
 ```bash
 docker compose down
 ```
 
-## Run it locally (without Docker for web)
+---
 
-Prerequisites: Docker Desktop running, Node.js 20.6+, Chrome 141+ / Firefox / Safari.
+## Local Development (Without Docker for `web`)
 
-1. Start LiveKit:
-   ```powershell
-   cd infra
-   docker compose up -d
+**Prerequisites:** Docker Desktop, Node.js 20.6+ (or Node 24), and a browser supporting `RTCRtpScriptTransform` (Chrome 141+, Firefox 117+, or Safari 15.4+).
+
+1. **Start infrastructure (LiveKit + PostgreSQL):**
+   ```bash
+   docker compose up -d livekit postgres
    ```
-2. Start the app (first time: `npm install`, then copy `.env.example` to `.env.local`):
-   ```powershell
+   *(Or start LiveKit alone from `infra/` via `docker compose -f infra/docker-compose.yml up -d` if running your own local Postgres.)*
+
+2. **Configure environment & install dependencies:**
+   ```bash
    cd web
+   cp .env.example .env.local
+   npm install
+   ```
+   Ensure `DATABASE_URL` and `SESSION_SECRET` are set in `web/.env.local` (default local Postgres URL: `postgresql://lms:lms_dev_password@localhost:5432/dau_lms`).
+
+3. **Push database schema & seed initial data:**
+   ```bash
+   npx drizzle-kit push --config ../drizzle/drizzle.config.ts
+   npx tsx src/db/seed.ts
+   ```
+
+4. **Start the development server:**
+   ```bash
    npm run dev
    ```
-3. Open http://localhost:3000, choose **Meeting** or **Lecture / class**, create it, click **Enter meeting**.
-   Open the **invite link** in another browser window (or a second Chrome profile) to join as a participant.
+   Open `http://localhost:3000`.
 
-No webcam? Add `?test=1` to the meeting URL for a synthetic test-pattern camera, e.g.
-`http://localhost:3000/m/abc-defg-hij?test=1#key=...`.
+> **Testing without a webcam:** Append `?test=1` to any meeting URL (e.g., `http://localhost:3000/m/abc-defg-hij?test=1#key=...`) to generate a synthetic 640×360 test-pattern video stream.
+> **Cipher & Inspection Modes:** Append `?mode=aes-gcm` (default), `?mode=xchacha20`, `?mode=passthrough`, `?mode=off`, or `?mode=eavesdropper` to verify that the SFU only sees unreadable ciphertext.
 
-## Production (college server)
+---
 
-One domain with HTTPS, three containers (Caddy, LiveKit, the app). See [docs/deployment.md](docs/deployment.md).
+## Meeting & Lecture Defaults
 
-```bash
-cd infra
-cp .env.prod.example .env && cp livekit.prod.example.yaml livekit.prod.yaml   # then edit both
-docker compose -f docker-compose.prod.yml up -d --build
+| Setting | Meeting (Committee / General) | Lecture / Class |
+| --- | --- | --- |
+| **Waiting Room** | Off by default | On by default |
+| **Screen Sharing** | Everyone | Host only |
+| **Participant Camera on Join** | On | Off |
+| **Participant Mic on Join** | Off | Off |
+
+Hosts can dynamically toggle the waiting room, screen-sharing permissions, mute individuals or all participants, admit/deny/remove attendees, lower raised hands, and end the session from the **People** panel.
+
+---
+
+## Architecture & Repository Layout
+
+```
+secure-call/
+├── docker-compose.yml          # Full-stack local/dev Compose (LiveKit + PostgreSQL 17 + Web)
+├── package.json                # Root workspace scripts & shared Drizzle/Zod dependencies
+├── drizzle/                    # Root Drizzle Kit config & initial SQL reference
+├── infra/                      # Production & dev infra (Caddy HTTPS, LiveKit, TURN, Compose)
+├── docs/                       # Complete product, admin, API, and architecture documentation
+│   ├── README.md               # Documentation index
+│   ├── ADMIN_MANUAL.md         # Quick-Access Admin & Operations Manual
+│   ├── architecture.md         # E2EE + SFU + LMS system architecture & threat model
+│   ├── lms.md                  # LMS features, OKLCH branding engine & DB schema
+│   ├── deployment.md           # Production deployment, Caddy, TURN & capacity guide
+│   ├── message-contract.md     # Main thread <-> E2EE Web Worker protocol
+│   ├── validation.md           # Functional, security, performance & 300-user load tests
+│   ├── api/README.md           # Full REST API reference
+│   ├── guide/                  # Formal LaTeX/PDF E2EE engineering guide
+│   └── presentation/           # Beamer defense slide deck
+└── web/                        # Next.js 16 + React 19 + TypeScript application
+    ├── Dockerfile              # Multi-stage Node 24 Alpine standalone image
+    ├── entrypoint.sh           # Auto-runs Drizzle schema push & seed on container boot
+    └── src/
+        ├── app/                # App Router pages (/, /login, /dashboard, /courses/*, /admin/*, /m/*)
+        │   └── api/            # Node.js REST API routes & LiveKit webhook handler
+        ├── components/         # UI components (Admin, LMS, Meeting, Layout, Theme)
+        ├── crypto/             # Zero-dependency E2EE Web Worker, ciphers, frame format & keys
+        ├── db/                 # Drizzle ORM schema (22 tables), pool & seed script
+        ├── hooks/              # useMeeting (LiveKit + E2EE wiring) & performance monitor
+        ├── lib/                # Session auth, course RBAC, OKLCH color extractor
+        └── server/             # Server-only LiveKit room/token/host-key utilities
 ```
 
-## Ports
+---
 
-| Port | Development | Production |
+## Network Ports
+
+| Port | Protocol | Development | Production |
+| --- | --- | --- | --- |
+| `3000` | TCP | Next.js Web App & API | Internal (behind Caddy) |
+| `5432` | TCP | PostgreSQL 17 | Internal |
+| `80` / `443` | TCP | — | Caddy HTTPS / WSS (`/` + `/rtc` + `/twirp`) |
+| `7880` | TCP | LiveKit Signaling & API | Internal (behind Caddy) |
+| `7881` | TCP | LiveKit Media (TCP fallback) | LiveKit Media (TCP fallback) |
+| `7882` | UDP | LiveKit Media (Multiplexed) | LiveKit Media (Multiplexed) |
+| `3478` | UDP | — | Built-in TURN Server |
+| `30000–30100` | UDP | — | Built-in TURN Media Relay Range |
+
+---
+
+## Documentation Hub
+
+| Document | Audience | Description |
 | --- | --- | --- |
-| 3000 | web app | (internal) |
-| 80 / 443 | — | Caddy: app, API, LiveKit signaling (HTTPS/WSS) |
-| 7880 | LiveKit signaling + API | (internal, behind Caddy) |
-| 7881/tcp | LiveKit media over TCP | same |
-| 7882/udp | LiveKit media over UDP (all participants share it) | same |
-| 3478/udp, 30000-30100/udp | — | built-in TURN relay |
+| **[Admin Quick-Access Manual](docs/ADMIN_MANUAL.md)** | Site Administrators & IT | Step-by-step guide to controlling users, courses, branding, academics, and security logs |
+| **[System Architecture](docs/architecture.md)** | Engineers & Security Auditors | Deep dive into `RTCRtpScriptTransform`, frame format, PBKDF2/HKDF, Chrome timing pitfall, and threat model |
+| **[LMS & White-Label Guide](docs/lms.md)** | Engineers & Product Owners | Database schema, OKLCH palette extraction, RBAC, and LiveKit auto-attendance |
+| **[REST API Reference](docs/api/README.md)** | Integrators & Developers | Complete endpoint reference for Auth, Admin, Courses, Assignments, Attendance, and Meetings |
+| **[Production Deployment Guide](docs/deployment.md)** | DevOps & SysAdmins | Single-server HTTPS deployment with Caddy, LiveKit, TURN, firewall rules, and 300+ user sizing |
+| **[Worker Message Contract](docs/message-contract.md)** | Frontend / Crypto Engineers | Type-safe message passing between the main thread and `e2ee.worker.ts` |
+| **[Validation & Benchmarks](docs/validation.md)** | Evaluators & QA | Measured crypto latency (~0.22 ms), bandwidth overhead, and 300-participant load test results |
+| **[Web App Developer README](web/README.md)** | Frontend / Backend Devs | Local setup, Next.js build details, and developer scripts |
 
-## Developer / demo options
+---
 
-Add `?mode=` to a meeting URL: `xchacha20` (libsodium WASM cipher), `passthrough`, `off`,
-or `eavesdropper` (join without decrypting: shows what the server sees). Default is `aes-gcm`.
-The **Diagnostics** button (activity icon) shows per-stream crypto statistics and exports a JSON log.
+## Core Engineering Team
 
-## Documentation
-
-- **[docs/lms.md](docs/lms.md): LMS architecture, database schema, theming, and API reference**
-- **[docs/guide/project-guide.pdf](docs/guide/project-guide.pdf): the complete explanation of the E2EE call engine, start to finish**
-- [docs/architecture.md](docs/architecture.md): architecture summary
-- [docs/message-contract.md](docs/message-contract.md): main thread and worker messages
-- [docs/validation.md](docs/validation.md): test procedures and measured results
-- [docs/deployment.md](docs/deployment.md): college server setup
-- [docs/presentation/main.tex](docs/presentation/main.tex): Beamer defense slides
+- **Diya Patel** — Infrastructure & Signaling (LiveKit, TURN, Caddy, Docker, Node.js API)
+- **Shreyash Dutta** — Frontend & Meeting Experience (Next.js App Router, LMS & Call UI)
+- **Yug Tejani** — Cryptography & Parallel Pipeline (`RTCRtpScriptTransform`, Web Worker, AES-GCM / XChaCha20 WASM, Key Exchange)

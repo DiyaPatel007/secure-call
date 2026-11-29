@@ -1,37 +1,107 @@
-# DAU Secure Call — Web App
+# DAU LMS & Secure Call — Web Application (`web/`)
 
-Next.js frontend and API routes for **DAU Secure Call** (Dhirubhai Ambani University, formerly DA-IICT).
+Next.js 16 (App Router) frontend, REST API backend, PostgreSQL/Drizzle data layer, and Web Worker E2EE engine for **DAU LMS & Secure Call**.
 
-## Branding
+---
 
-- **Logo**: `public/dau.png` (displayed in the home header, pre-join screen, in-call header, and browser tab icon).
-- **Theme**: DAU navy (`#1d2b78` / `#e8edf8`) defined in `src/app/globals.css`.
+## Tech Stack
 
-## Containerization (`web/Dockerfile`)
+- **Framework:** Next.js `16.4.6` (`output: "standalone"`, Turbopack, React `19.3.0`)
+- **Styling:** Tailwind CSS v4 (`@tailwindcss/turbopack`), OKLCH CSS variables (`src/app/globals.css`), `lucide-react` icons
+- **Database:** PostgreSQL 17 via `pg` + `drizzle-orm` (`src/db/schema.ts`)
+- **Video & E2EE:** `livekit-client` `2.25.0`, `livekit-server-sdk` `2.20.1`, `libsodium-wrappers` `0.8.4` (WASM)
+- **Image Processing:** `sharp` `0.35.5` (logo quantization & OKLCH palette extraction)
+- **Validation:** `zod` `4.6.7`
 
-`web/Dockerfile` builds a multi-stage `node:24-alpine` image using Next.js `output: "standalone"` (`next.config.ts`), copying `.next/standalone`, `.next/static`, and `public/` (including `dau.png`) into the runtime image on port `3000`.
+---
 
-From the project root, run the full stack (`livekit` + `web`):
+## Directory Structure
 
+```
+web/src/
+├── app/
+│   ├── (auth)/login/           # Institutional login page
+│   ├── (lms)/                  # Authenticated LMS routes (wrapped in AppShell)
+│   │   ├── admin/              # Admin Console: courses, users, academics, branding, security
+│   │   ├── calendar/           # Upcoming assignment deadlines & .ics export
+│   │   ├── courses/[courseId]/ # Stream, Classwork, People, Grades, Attendance
+│   │   └── dashboard/          # Enrolled & teaching courses dashboard
+│   ├── m/[room]/               # E2EE Meeting / Lecture room page
+│   ├── api/                    # Node.js REST API route handlers & LiveKit webhooks
+│   ├── globals.css             # OKLCH Light/Dark CSS custom properties
+│   ├── layout.tsx              # Root layout with zero-FOUC theme script
+│   └── page.tsx                # Instant E2EE Meeting / Lecture launcher
+├── components/
+│   ├── admin/                  # CoursesAdminManager, UsersDirectory, BrandingStudio
+│   ├── auth/                   # LoginForm
+│   ├── layout/                 # AppShell, UserMenu
+│   ├── lms/                    # DashboardClient, Course*Client views
+│   ├── meeting/                # MeetingRoom, PreJoin, CallView, Tile, ControlBar, Panels
+│   ├── theme/                  # ThemeProvider & ThemeToggle
+│   └── Diagnostics.tsx         # Real-time E2EE per-stream stats & JSON log exporter
+├── crypto/                     # Zero-UI E2EE pipeline (Web Worker, ciphers, frame format, keys)
+├── db/                         # Drizzle schema (22 tables), connection pool, seed script
+├── hooks/                      # useMeeting (LiveKit + E2EE), useMainThreadMonitor
+├── lib/                        # Session/password auth, course RBAC, OKLCH color extractor
+└── server/                     # Server-only LiveKit RoomServiceClient & token helpers
+```
+
+---
+
+## Local Development
+
+### 1. Environment Variables
+Copy `.env.example` to `.env.local`:
+
+```bash
+cp .env.example .env.local
+```
+
+| Variable | Description | Default / Dev Value |
+| --- | --- | --- |
+| `LIVEKIT_API_KEY` | LiveKit API key (must match `infra/livekit.yaml`) | `devkey` |
+| `LIVEKIT_API_SECRET` | LiveKit API secret | `dev-only-secret-change-me-before-deploying-0001` |
+| `LIVEKIT_API_URL` | Server-to-LiveKit URL (`http://livekit:7880` in Docker) | `http://localhost:7880` |
+| `LIVEKIT_PUBLIC_URL` | Browser WebSocket URL (leave **empty** in prod behind Caddy) | `ws://localhost:7880` |
+| `HOST_KEY_SECRET` | HMAC-SHA256 secret for signing host keys | `dev-only-host-key-secret-change-me` |
+| `MAX_PARTICIPANTS` | Maximum participants per room | `400` |
+| `DATABASE_URL` | PostgreSQL connection string | `postgresql://lms:lms_dev_password@localhost:5432/dau_lms` |
+| `SESSION_SECRET` | HMAC-SHA256 secret for signing `lms_session` tokens | `dev-only-session-secret-change-me-in-prod` |
+| `UPLOAD_DIR` | Directory for uploaded branding assets | `/app/data/uploads` |
+| `SEED_ADMIN_EMAIL` | Optional override for initial super-admin email | `admin@dau.ac.in` |
+| `SEED_ADMIN_PASSWORD` | Optional override for initial super-admin password | `Admin@12345` |
+
+### 2. Install, Push Schema & Seed
+Make sure PostgreSQL and LiveKit are running (e.g., `docker compose up -d livekit postgres` from the repo root):
+
+```bash
+npm install
+npx drizzle-kit push --config ../drizzle/drizzle.config.ts
+npx tsx src/db/seed.ts
+```
+
+### 3. Run Dev Server
+```bash
+npm run dev
+```
+Open [http://localhost:3000](http://localhost:3000).
+
+---
+
+## Scripts
+
+- `npm run dev` — Start Next.js development server
+- `npm run build` — Build standalone production bundle
+- `npm run start` — Run Next.js production server
+- `npm run lint` — Run ESLint (`eslint-config-next`)
+
+---
+
+## Containerization
+
+`web/Dockerfile` builds a `node:24-alpine` image using Next.js `output: "standalone"`. On startup, `web/entrypoint.sh` automatically runs `drizzle-kit push` and `src/db/seed.ts` before starting `node web/server.js` on port `3000`.
+
+From the repository root:
 ```bash
 docker compose up -d --build
 ```
-
-## Local Development (without Docker for `web`)
-
-1. Start LiveKit from `infra/`:
-   ```bash
-   cd ../infra && docker compose up -d
-   ```
-2. Copy `.env.example` to `.env.local`, install dependencies, and start the dev server:
-   ```bash
-   cp .env.example .env.local
-   npm install
-   npm run dev
-   ```
-3. Open [http://localhost:3000](http://localhost:3000).
-
-## Useful Scripts
-
-- `npm run lint` — run ESLint
-- `npm run build` — verify TypeScript and Next.js production build

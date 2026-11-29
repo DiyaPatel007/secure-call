@@ -1,48 +1,49 @@
-# Main thread ↔ worker message contract
+# Main Thread ↔ E2EE Worker Message Contract
 
-Source of truth: [`web/src/crypto/protocol.ts`](../web/src/crypto/protocol.ts). Both sides
-import those TypeScript types, so a mismatch is a compile error.
+**Source of Truth:** [`web/src/crypto/protocol.ts`](../web/src/crypto/protocol.ts)
 
-There is **one worker per call**, shared by every audio and video stream.
+Both the main thread (`E2EEManager.ts`) and the Web Worker (`e2ee.worker.ts`) import these TypeScript types directly, ensuring any protocol change is caught at compile time.
 
-## 1. Transform options (one per track)
+There is **one Web Worker per active call**, shared across all outgoing and incoming audio and video tracks.
 
-Passed when the main thread creates `new RTCRtpScriptTransform(worker, options)`. The worker
-receives them in its `rtctransform` event.
+---
+
+## 1. Transform Options (Per Track)
+
+Passed once when creating `new RTCRtpScriptTransform(worker, options)`. Received by the worker in its `rtctransform` event (`event.transformer.options`).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `operation` | `"encrypt" \| "decrypt"` | Outgoing (sender) or incoming (receiver) |
-| `kind` | `"audio" \| "video"` | Decides the clear-header size |
-| `participantId` | string | Sender's LiveKit participant SID; `""` for an unused receiver. Labels stats only |
-| `streamId` | string | `MediaStreamTrack.id`; unique key for statistics |
+| `operation` | `"encrypt" \| "decrypt"` | Outgoing (`RTCRtpSender`) or incoming (`RTCRtpReceiver`) |
+| `kind` | `"audio" \| "video"` | Determines clear-header byte length (`1` for Opus audio; `10` for VP8 keyframe, `3` for VP8 delta frame) |
+| `participantId` | `string` | Sender's LiveKit participant SID (or `""` for an idle receiver). Used for statistics labeling only |
+| `streamId` | `string` | `MediaStreamTrack.id` — unique key for per-stream statistics |
 
-## 2. Main thread → worker (`postMessage`)
+---
 
-| Message | When | Effect |
+## 2. Main Thread → Worker (`postMessage`)
+
+| Message | When Sent | Effect |
 | --- | --- | --- |
-| `{ type: "init", mode }` | Once, right after creating the worker | Sets the mode; preloads libsodium for `xchacha20`. Worker replies `ready` |
-| `{ type: "setKey", keyIndex, key }` | After deriving the room key, before connecting | Imports 32 key bytes; becomes the current encryption key |
-| `{ type: "label", streamId, participantId }` | Track subscribed / unsubscribed, participant left | Updates who a (possibly reused) receiver belongs to |
+| `{ type: "init", mode }` | Once, immediately after worker creation | Sets `E2EEMode` (`"off" \| "passthrough" \| "aes-gcm" \| "xchacha20" \| "eavesdropper"`), preloads libsodium WASM if `xchacha20`, replies `{ type: "ready", mode }` |
+| `{ type: "setKey", keyIndex, key }` | After PBKDF2 key derivation, before room connection | Imports the 32-byte `ArrayBuffer` copy as a non-extractable WebCrypto `CryptoKey` + raw `Uint8Array` for libsodium |
+| `{ type: "label", streamId, participantId }` | On track subscribe / unsubscribe / participant leave | Relabels a reused `RTCRtpReceiver` stream in `StreamStats` |
 
-`key` is an `ArrayBuffer` copy. Inside the worker it is imported as a non-extractable WebCrypto key.
+---
 
-## 3. Worker → main thread
+## 3. Worker → Main Thread
 
-| Message | When | Content |
+| Message | When Sent | Payload |
 | --- | --- | --- |
-| `{ type: "ready", mode }` | After `init` | Worker is ready |
-| `{ type: "stats", streams }` | Every second | One `StreamStats` per stream (below) |
-| `{ type: "error", message }` | A message handler failed | e.g. invalid key length |
+| `{ type: "ready", mode }` | After `init` completes | Confirms worker and WASM (if needed) are initialized |
+| `{ type: "stats", streams }` | Every `1000 ms` | Array of `StreamStats` objects (`frames`, `bytes`, `failures`, `cryptoMs`, `maxCryptoMs`, `cipher`, `lastError`, `sampleIn`, `sampleOut`) |
+| `{ type: "error", message }` | On worker message handler error | Error string (e.g., invalid key length) |
 
-`StreamStats`: `frames`, `bytes`, `failures`, `cryptoMs`, `maxCryptoMs`, `cipher`, `lastError`,
-and `sampleIn` / `sampleOut` (first 24 bytes before and after the transform, hex).
+---
 
-## 4. Rules
+## 4. Invariants
 
-1. Create the worker and send the key **before** connecting to LiveKit.
-2. Attach a sender transform as soon as the `RTCRtpSender` exists, and a receiver transform inside
-   the `track` event. Later attachments are ignored by Chrome (see architecture.md §6).
-3. Attach **once** per sender/receiver; afterwards only send `label`.
-4. The worker never outputs plaintext in an encrypting mode: no key means the frame is dropped.
-5. Frames that fail to decrypt are dropped; the decoder then requests a new keyframe.
+1. **Initialize before connecting:** Create the worker and dispatch `setKey` before connecting to LiveKit.
+2. **Attach before negotiation:** Attach sender transforms on `LocalSenderCreated` and receiver transforms inside `mediaTrackAdded` (`track` event). Late attachments are silently ignored by Chrome.
+3. **Attach once per transceiver:** LiveKit reuses transceivers when participants join/leave. Never re-assign `endpoint.transform`; send `label` instead.
+4. **Fail closed:** In encrypting modes, if no key is loaded, outgoing frames are dropped rather than sent in plaintext. Incoming frames that fail AEAD tag verification are dropped so the decoder requests a keyframe.
