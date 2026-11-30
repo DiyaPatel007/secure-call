@@ -50,6 +50,13 @@ export async function POST(
     );
   }
 
+  if (parsed.data.score > assignment.maxPoints) {
+    return NextResponse.json(
+      { error: `The score can be at most ${assignment.maxPoints} for this assignment.` },
+      { status: 400 },
+    );
+  }
+
   const nextStatus = parsed.data.returnToStudent ? "returned" : "turned_in";
   let result;
 

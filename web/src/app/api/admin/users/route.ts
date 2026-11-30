@@ -3,8 +3,9 @@ import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { hashPassword } from "@/db/seed";
+import { checkNewPassword, generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { getCurrentUser, isAdminRole } from "@/lib/auth/session";
+import { logAudit } from "@/lib/audit";
 
 const createUserSchema = z.object({
   email: z.string().trim().email(),
@@ -13,7 +14,8 @@ const createUserSchema = z.object({
   role: z.enum(["super_admin", "admin", "faculty", "staff", "student"]),
   studentRollNo: z.string().trim().optional().nullable(),
   employeeId: z.string().trim().optional().nullable(),
-  password: z.string().min(8).default("Welcome@123"),
+  // Optional: if the admin leaves it empty, a random one-time password is generated.
+  password: z.string().trim().optional(),
 });
 
 export async function GET(req: Request) {
@@ -77,6 +79,15 @@ export async function POST(req: Request) {
   }
 
   const data = parsed.data;
+  if (data.role === "super_admin" && actor.role !== "super_admin") {
+    return NextResponse.json({ error: "Only a super admin can create another super admin." }, { status: 403 });
+  }
+  if (data.password) {
+    const problem = checkNewPassword(data.password, data.username, data.email.split("@")[0]);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+  }
+  // Either way the user must choose their own password at first sign-in.
+  const initialPassword = data.password || generateTempPassword();
   const [created] = await db
     .insert(users)
     .values({
@@ -86,7 +97,8 @@ export async function POST(req: Request) {
       role: data.role,
       studentRollNo: data.studentRollNo || null,
       employeeId: data.employeeId || null,
-      passwordHash: hashPassword(data.password),
+      passwordHash: await hashPassword(initialPassword),
+      mustChangePassword: true,
       status: "active",
     })
     .returning({
@@ -99,5 +111,7 @@ export async function POST(req: Request) {
       status: users.status,
     });
 
-  return NextResponse.json({ user: created }, { status: 201 });
+  await logAudit({ actorId: actor.id, action: "user.create", targetType: "user", targetId: created.id, metadata: { email: created.email, role: created.role }, req });
+  // initialPassword is shown to the admin once, so it can be handed to the user.
+  return NextResponse.json({ user: created, initialPassword }, { status: 201 });
 }

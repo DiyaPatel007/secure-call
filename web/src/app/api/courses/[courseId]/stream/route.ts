@@ -11,6 +11,7 @@ import {
 } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCourseAccess } from "@/lib/auth/course-access";
+import { containsMeetingKey, meetingKeyRejected } from "@/lib/meeting-key-guard";
 
 const createPostSchema = z.object({
   kind: z.enum(["announcement", "discussion"]).default("announcement"),
@@ -106,6 +107,7 @@ export async function POST(
   if (!access.canAccess) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await req.json().catch(() => null);
+  if (containsMeetingKey(body)) return meetingKeyRejected();
   const parsed = createPostSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
@@ -170,6 +172,7 @@ export async function PATCH(
   if (!access.canManage) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await req.json().catch(() => null);
+  if (containsMeetingKey(body)) return meetingKeyRejected();
   const parsed = patchPostSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid update" }, { status: 400 });

@@ -56,6 +56,9 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql://lms:lms_dev_password@postgres:5432/dau_lms}
       SESSION_SECRET: ${SESSION_SECRET:-dev-only-session-secret-change-me-in-prod}
       UPLOAD_DIR: ${UPLOAD_DIR:-/app/data/uploads}
+      # LOCAL USE ONLY: lets the production image start with the public dev secrets above
+      # (and the dev admin login admin@dau.ac.in / Admin@12345). Never set this on a server.
+      ALLOW_DEV_SECRETS: "true"
 
 volumes:
   pg_data:

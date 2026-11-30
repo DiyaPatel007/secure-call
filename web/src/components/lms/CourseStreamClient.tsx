@@ -16,7 +16,8 @@ import {
   Trash2,
   Video,
 } from "lucide-react";
-import { generateRoomSecret, meetingLink, rememberMeetingSecrets } from "@/crypto/keys";
+import { forgetHostedMeeting, generateRoomSecret, rememberHostedMeeting } from "@/crypto/keys";
+import { LiveClassLinks } from "./LiveClassLinks";
 
 export type StreamPostItem = {
   id: string;
@@ -56,7 +57,6 @@ type LiveSessionItem = {
 
 export function CourseStreamClient({
   courseId,
-  courseCode,
   joinCode,
   canManage,
   currentUserId,
@@ -95,10 +95,6 @@ export function CourseStreamClient({
   // Live class
   const [liveSession, setLiveSession] = useState<LiveSessionItem | null>(activeLiveSession);
   const [liveBusy, setLiveBusy] = useState(false);
-  const [startedUrls, setStartedUrls] = useState<{
-    hostUrl: string;
-    studentUrl: string;
-  } | null>(null);
 
   async function refreshPosts() {
     const res = await fetch(`/api/courses/${courseId}/stream`);
@@ -192,32 +188,14 @@ export function CourseStreamClient({
       });
       const data = await res.json();
       if (res.ok && data.room) {
-        const secret = generateRoomSecret();
-        rememberMeetingSecrets(data.room, { secret, hostKey: data.hostKey });
-        const studentUrl = meetingLink(data.room, secret);
-        const hostUrl = meetingLink(data.room, secret, data.hostKey);
+        // The key is made here and stays in this browser; the server only gets the room code.
+        rememberHostedMeeting(data.room, { secret: generateRoomSecret(), hostKey: data.hostKey });
         setLiveSession(data.liveSession);
-        setStartedUrls({ hostUrl, studentUrl });
         router.refresh();
       }
     } finally {
       setLiveBusy(false);
     }
-  }
-
-  async function handlePostLiveLinkToStream() {
-    if (!startedUrls) return;
-    await fetch(`/api/courses/${courseId}/stream`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        kind: "announcement",
-        title: `${courseCode} Live E2EE Class Started`,
-        bodyMd: `Join our live encrypted lecture here:\n${startedUrls.studentUrl}`,
-        pinned: true,
-      }),
-    });
-    await refreshPosts();
   }
 
   async function handleEndLive() {
@@ -229,8 +207,8 @@ export function CourseStreamClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: liveSession.id }),
       });
+      forgetHostedMeeting(liveSession.roomCode);
       setLiveSession(null);
-      setStartedUrls(null);
       router.refresh();
     } finally {
       setLiveBusy(false);
@@ -298,37 +276,7 @@ export function CourseStreamClient({
                 <div className="text-xs text-muted">
                   Room <code className="font-mono font-semibold text-ink">{liveSession.roomCode}</code> is active.
                 </div>
-                {startedUrls ? (
-                  <>
-                    <a
-                      href={startedUrls.hostUrl}
-                      className="block w-full rounded-xl bg-brand px-3 py-2 text-center text-xs font-semibold text-on-brand hover:opacity-90"
-                    >
-                      Enter Live Class (Host)
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => copy(startedUrls.studentUrl, "invite")}
-                      className="w-full rounded-xl border border-line px-3 py-1.5 text-xs font-medium text-ink hover:border-brand"
-                    >
-                      {copied === "invite" ? "Copied Invite Link!" : "Copy Student E2EE Link"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handlePostLiveLinkToStream}
-                      className="w-full rounded-xl border border-brand/40 bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand-ink hover:opacity-90"
-                    >
-                      Post Join Link to Stream
-                    </button>
-                  </>
-                ) : (
-                  <Link
-                    href={`/m/${liveSession.roomCode}`}
-                    className="block w-full rounded-xl bg-brand px-3 py-2 text-center text-xs font-semibold text-on-brand hover:opacity-90"
-                  >
-                    Open Room
-                  </Link>
-                )}
+                <LiveClassLinks room={liveSession.roomCode} compact />
                 <button
                   type="button"
                   disabled={liveBusy}
@@ -352,7 +300,7 @@ export function CourseStreamClient({
           ) : liveSession ? (
             <div className="space-y-2">
               <p className="text-xs text-muted">
-                Your professor started a live class ({liveSession.roomCode}). Use the join link posted in the stream or enter the room code.
+                Your professor started a live class. Open the join link they sent you (class group or college email), or open the room and paste that link there.
               </p>
               <Link
                 href={`/m/${liveSession.roomCode}`}

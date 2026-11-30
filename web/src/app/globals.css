@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Dark is the default theme. "light:" applies a class only when the page is in light mode,
+   e.g. "text-amber-200 light:text-amber-900" (set by ThemeProvider via data-theme). */
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;

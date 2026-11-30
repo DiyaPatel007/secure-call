@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { courseMaterials } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCourseAccess } from "@/lib/auth/course-access";
+import { containsMeetingKey, meetingKeyRejected } from "@/lib/meeting-key-guard";
 
 const materialSchema = z.object({
   title: z.string().trim().min(1).max(160),
@@ -54,6 +55,7 @@ export async function POST(
   if (!access.canManage) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await req.json().catch(() => null);
+  if (containsMeetingKey(body)) return meetingKeyRejected();
   const parsed = materialSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(

@@ -90,6 +90,8 @@ export function useMeeting(roomCode: string) {
   const [roomState, setRoomState] = useState<Room | null>(null); // for rendering
   const [status, setStatus] = useState<MeetingStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+  // Why the call ended: decides whether the end screen offers Rejoin / Restart.
+  const [endReason, setEndReason] = useState<"left" | "meeting-ended" | "removed">("left");
   const [version, setVersion] = useState(0);
   const [role, setRole] = useState<"host" | "participant">("participant");
   const [title, setTitle] = useState("Meeting");
@@ -105,6 +107,9 @@ export function useMeeting(roomCode: string) {
   const [decryptState, setDecryptState] = useState<Record<string, DecryptState>>({});
   const [mode, setMode] = useState<E2EEMode>("aes-gcm");
   const chatOpenRef = useRef(false);
+  // True while this host's "End meeting for everyone" is in flight, so the host
+  // sees "You ended the meeting" instead of "The host ended the meeting".
+  const endedByMeRef = useRef(false);
 
   // ---- batched re-render: many events can arrive per frame in a big meeting ----
   const frameRef = useRef(0);
@@ -217,6 +222,7 @@ export function useMeeting(roomCode: string) {
   const join = useCallback(
     async (s: JoinSettings) => {
       settingsRef.current = s;
+      endedByMeRef.current = false;
       const e2eeMode = s.mode ?? "aes-gcm";
       setMode(e2eeMode);
       setStatus("connecting");
@@ -347,8 +353,20 @@ export function useMeeting(roomCode: string) {
             bump();
           })
           .on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
-            const msg = reason !== undefined ? ENDED_MESSAGES[reason] : undefined;
+            const msg =
+              reason === DisconnectReason.ROOM_DELETED && endedByMeRef.current
+                ? "You ended the meeting for everyone."
+                : reason !== undefined
+                  ? ENDED_MESSAGES[reason]
+                  : undefined;
             teardown();
+            setEndReason(
+              reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.ROOM_CLOSED
+                ? "meeting-ended"
+                : reason === DisconnectReason.PARTICIPANT_REMOVED
+                  ? "removed"
+                  : "left",
+            );
             setStatus("ended");
             setError(msg ?? "You left the meeting.");
           });
@@ -456,11 +474,19 @@ export function useMeeting(roomCode: string) {
 
   const moderate = useCallback(
     async (action: ModerationAction, extra: { identity?: string; enabled?: boolean } = {}) => {
+      // Set before the request: the server may close the room before the response arrives.
+      if (action === "end") endedByMeRef.current = true;
       const res = await fetch("/api/moderate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ room: roomCode, hostKey: settingsRef.current?.hostKey, action, ...extra }),
-      });
+      }).catch(() => null);
+      if (!res) {
+        endedByMeRef.current = false;
+        setError("Action failed: no connection to the server.");
+        return;
+      }
+      if (!res.ok && action === "end") endedByMeRef.current = false;
       if (!res.ok) setError((await res.json().catch(() => ({}))).error ?? "Action failed.");
     },
     [roomCode],
@@ -486,6 +512,7 @@ export function useMeeting(roomCode: string) {
     version,
     status,
     error,
+    endReason,
     clearError: () => setError(null),
     role,
     isHostUser: role === "host",

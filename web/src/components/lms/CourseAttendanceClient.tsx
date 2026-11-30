@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, Plus, Radio, Video } from "lucide-react";
-import { generateRoomSecret, meetingLink, rememberMeetingSecrets } from "@/crypto/keys";
+import { Loader2, Plus, Radio, Video } from "lucide-react";
+import { forgetHostedMeeting, generateRoomSecret, rememberHostedMeeting } from "@/crypto/keys";
+import { LiveClassLinks } from "./LiveClassLinks";
 
 type AttendanceSessionItem = {
   id: string;
@@ -58,13 +59,8 @@ export function CourseAttendanceClient({
     initialSessions[0]?.id ?? "",
   );
   const [live, setLive] = useState(activeLive);
-  const [startedLinks, setStartedLinks] = useState<{
-    hostUrl: string;
-    studentUrl: string;
-  } | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   const recordMap = new Map<string, string>();
   for (const r of records) {
@@ -81,12 +77,9 @@ export function CourseAttendanceClient({
       });
       const data = await res.json();
       if (res.ok && data.room) {
-        const secret = generateRoomSecret();
-        rememberMeetingSecrets(data.room, { secret, hostKey: data.hostKey });
-        const studentUrl = meetingLink(data.room, secret);
-        const hostUrl = meetingLink(data.room, secret, data.hostKey);
+        // The key is made here and stays in this browser; the server only gets the room code.
+        rememberHostedMeeting(data.room, { secret: generateRoomSecret(), hostKey: data.hostKey });
         setLive(data.liveSession);
-        setStartedLinks({ hostUrl, studentUrl });
         if (data.attendanceSession) {
           const s = {
             ...data.attendanceSession,
@@ -112,8 +105,8 @@ export function CourseAttendanceClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: live.id }),
       });
+      forgetHostedMeeting(live.roomCode);
       setLive(null);
-      setStartedLinks(null);
       router.refresh();
     } finally {
       setBusy(false);
@@ -190,6 +183,9 @@ export function CourseAttendanceClient({
                 <span>LIVE CLASS IN PROGRESS</span>
               </div>
               <div className="mt-1 text-base font-semibold text-ink">{live.title}</div>
+              <p className="mt-0.5 text-xs text-muted">
+                Open the join link your professor sent (class group or college email), or open the room and paste it there.
+              </p>
             </div>
             <Link
               href={`/m/${live.roomCode}`}
@@ -258,36 +254,8 @@ export function CourseAttendanceClient({
           </div>
 
           {live ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {startedLinks ? (
-                <>
-                  <a
-                    href={startedLinks.hostUrl}
-                    className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-on-brand hover:opacity-90"
-                  >
-                    Enter as Host
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(startedLinks.studentUrl);
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 1500);
-                    }}
-                    className="inline-flex items-center gap-1 rounded-xl border border-line px-3 py-2 text-xs font-medium text-ink"
-                  >
-                    {copied && <Check className="h-3.5 w-3.5 text-green-500" />}
-                    <span>{copied ? "Copied!" : "Copy Student E2EE Link"}</span>
-                  </button>
-                </>
-              ) : (
-                <Link
-                  href={`/m/${live.roomCode}`}
-                  className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-on-brand"
-                >
-                  Open Room {live.roomCode}
-                </Link>
-              )}
+            <div className="flex max-w-xl flex-col items-end gap-2">
+              <LiveClassLinks room={live.roomCode} />
               <button
                 type="button"
                 disabled={busy}

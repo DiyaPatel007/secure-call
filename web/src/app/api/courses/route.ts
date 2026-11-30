@@ -12,6 +12,7 @@ import {
   users,
 } from "@/db/schema";
 import { getCurrentUser, isAdminRole, isFacultyOrAdmin } from "@/lib/auth/session";
+import { logAudit } from "@/lib/audit";
 
 const createCourseSchema = z.object({
   code: z.string().trim().min(2).max(20),
@@ -258,5 +259,6 @@ export async function POST(req: Request) {
     }
   }
 
+  await logAudit({ actorId: user.id, action: "course.create", targetType: "course", targetId: created.id, metadata: { title: created.title }, req });
   return NextResponse.json({ course: created }, { status: 201 });
 }

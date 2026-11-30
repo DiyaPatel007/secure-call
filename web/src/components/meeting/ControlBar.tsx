@@ -9,7 +9,7 @@ import {
   Mic,
   MicOff,
   MonitorUp,
-  PhoneOff,
+  Phone,
   Users,
   Video,
   VideoOff,
@@ -57,9 +57,9 @@ function RoundButton({
   const cls = danger
     ? "bg-red-500 text-white hover:bg-red-600"
     : highlight
-      ? "bg-brand-soft text-amber-300 hover:bg-amber-900/40"
+      ? "bg-brand-soft text-amber-300 light:text-amber-700 hover:bg-amber-900/40 light:hover:bg-amber-100"
       : active
-        ? "bg-stone-800 text-ink hover:bg-stone-700"
+        ? "border border-line bg-tile text-ink hover:bg-line"
         : "bg-red-500 text-white hover:bg-red-600";
   return (
     <button onClick={onClick} aria-label={label} title={label} className={`relative grid size-12 shrink-0 place-items-center rounded-full transition ${cls}`}>
@@ -79,7 +79,11 @@ export function ControlBar(p: Props) {
     <div className="flex items-center justify-between gap-2 px-2 py-3 sm:px-4">
       <div className="hidden w-48 lg:block" />
 
-      <div className="flex flex-1 items-center justify-center gap-2 overflow-x-auto sm:gap-3">
+      <div className="flex min-w-0 flex-1 items-center justify-center gap-2 sm:gap-3">
+        {/* Only the round buttons scroll on narrow screens. The leave button stays outside
+            this scrolling row: overflow clips in both directions, so a menu opening upwards
+            from inside it would be invisible. */}
+        <div className="flex min-w-0 items-center gap-2 overflow-x-auto sm:gap-3">
         <RoundButton label={p.micOn ? "Turn off microphone" : "Turn on microphone"} active={p.micOn} onClick={p.onMic}>
           {p.micOn ? <Mic size={20} /> : <MicOff size={20} />}
         </RoundButton>
@@ -94,22 +98,24 @@ export function ControlBar(p: Props) {
         <RoundButton label={p.handUp ? "Lower hand" : "Raise hand"} highlight={p.handUp} onClick={p.onHand}>
           <Hand size={20} />
         </RoundButton>
+        </div>
 
-        <div className="relative">
+        <div className="relative shrink-0">
           <button
             onClick={() => (p.isHost ? setConfirmLeave((v) => !v) : p.onLeave())}
             aria-label="Leave meeting"
             title="Leave meeting"
             className="grid h-12 w-16 place-items-center rounded-full bg-red-500 text-white hover:bg-red-600"
           >
-            <PhoneOff size={20} />
+            {/* A handset turned on its side: the usual "hang up" symbol */}
+            <Phone size={22} className="rotate-[135deg]" fill="currentColor" strokeWidth={1.5} />
           </button>
           {confirmLeave && (
-            <div className="absolute bottom-14 left-1/2 w-56 -translate-x-1/2 space-y-1 rounded-2xl border border-line bg-surface p-2 shadow-lg">
-              <button onClick={p.onLeave} className="w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-stone-800">
+            <div className="absolute bottom-14 left-1/2 z-30 w-56 -translate-x-1/2 space-y-1 rounded-2xl border border-line bg-surface p-2 shadow-lg">
+              <button onClick={p.onLeave} className="w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-tile">
                 Leave (meeting continues)
               </button>
-              <button onClick={p.onEnd} className="w-full rounded-xl px-3 py-2 text-left text-sm text-red-400 hover:bg-red-950/50">
+              <button onClick={p.onEnd} className="w-full rounded-xl px-3 py-2 text-left text-sm text-red-400 light:text-red-600 hover:bg-red-950/50 light:hover:bg-red-50">
                 End meeting for everyone
               </button>
             </div>
@@ -155,7 +161,7 @@ function PanelButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`relative flex h-11 items-center gap-1 rounded-full px-2.5 transition ${active ? "bg-brand-soft text-amber-300" : "text-ink hover:bg-stone-800"}`}
+      className={`relative flex h-11 items-center gap-1 rounded-full px-2.5 transition ${active ? "bg-brand-soft text-amber-300 light:text-amber-700" : "text-ink hover:bg-tile"}`}
     >
       {children}
       {count !== undefined && <span className="text-sm font-medium">{count}</span>}

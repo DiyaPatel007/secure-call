@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { hashPassword } from "@/db/seed";
+import { generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { getCurrentUser, isAdminRole } from "@/lib/auth/session";
+import { logAudit } from "@/lib/audit";
 
 const rowSchema = z.object({
   email: z.string().trim().email(),
@@ -38,9 +39,10 @@ export async function POST(req: Request) {
   }
 
   const headers = lines[0].split(",").map((h: string) => h.trim().toLowerCase());
-  const defaultHash = hashPassword("Welcome@123");
   let imported = 0;
   const errors: Array<{ line: number; error: string }> = [];
+  // One random one-time password per new user, returned once so the admin can hand them out.
+  const credentials: Array<{ email: string; username: string; fullName: string; password: string }> = [];
 
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split(",").map((c: string) => c.trim());
@@ -53,7 +55,7 @@ export async function POST(req: Request) {
       email: record.email,
       fullName: record.fullname || record.full_name || record.name,
       role: record.role || "student",
-      studentRollNo: record.roll_no || record.student_roll_no || undefined,
+      studentRollNo: record.roll_no || record.student_roll_no || record.studentrollno || undefined,
       username: record.username || undefined,
     });
 
@@ -65,7 +67,8 @@ export async function POST(req: Request) {
     const u = parsed.data;
     const username = (u.username || u.email.split("@")[0]).toLowerCase();
 
-    await db
+    const password = generateTempPassword();
+    const [row] = await db
       .insert(users)
       .values({
         email: u.email.toLowerCase(),
@@ -73,12 +76,20 @@ export async function POST(req: Request) {
         fullName: u.fullName,
         role: u.role,
         studentRollNo: u.studentRollNo ?? null,
-        passwordHash: defaultHash,
+        passwordHash: await hashPassword(password),
+        mustChangePassword: true,
         status: "active",
       })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ id: users.id });
+    if (!row) {
+      errors.push({ line: i + 1, error: `${u.email} (or username ${username}) already exists, skipped` });
+      continue;
+    }
     imported++;
+    credentials.push({ email: u.email.toLowerCase(), username, fullName: u.fullName, password });
   }
 
-  return NextResponse.json({ imported, errors });
+  await logAudit({ actorId: actor.id, action: "user.import", targetType: "user", metadata: { imported, errors: errors.length }, req });
+  return NextResponse.json({ imported, errors, credentials });
 }

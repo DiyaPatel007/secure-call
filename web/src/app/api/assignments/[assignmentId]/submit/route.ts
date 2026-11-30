@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { assignments, submissions } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCourseAccess } from "@/lib/auth/course-access";
+import { containsMeetingKey, meetingKeyRejected } from "@/lib/meeting-key-guard";
 
 const submitSchema = z.object({
   action: z.enum(["turn_in", "unsubmit"]).default("turn_in"),
@@ -36,6 +37,7 @@ export async function POST(
   }
 
   const body = await req.json().catch(() => null);
+  if (containsMeetingKey(body)) return meetingKeyRejected();
   const parsed = submitSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(

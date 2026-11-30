@@ -5,6 +5,15 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
 
+// Only same-site paths like "/calendar". "//evil.com" and "/\evil.com" also start with "/",
+// but browsers treat them as another website, which would turn login into a phishing link.
+function safeNextPath(next: string | undefined): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) {
+    return "/dashboard";
+  }
+  return next;
+}
+
 async function LoginContent({
   searchParams,
 }: {
@@ -12,7 +21,7 @@ async function LoginContent({
 }) {
   const user = await getCurrentUser();
   const params = await searchParams;
-  const redirectTo = params.next && params.next.startsWith("/") ? params.next : "/";
+  const redirectTo = safeNextPath(params.next);
 
   if (user) {
     redirect(redirectTo);

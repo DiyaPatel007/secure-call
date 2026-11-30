@@ -6,6 +6,7 @@ import { createLocalVideoTrack, type LocalVideoTrack } from "livekit-client";
 import { KeyRound, Lock, Mic, MicOff, Video, VideoOff } from "lucide-react";
 import { createTestPatternTrack } from "@/lib/testPattern";
 import { avatarColor, initials } from "@/lib/participants";
+import { extractMeetingKey } from "@/crypto/keys";
 
 export interface PreJoinResult {
   name: string;
@@ -176,7 +177,7 @@ export function PreJoin({ room, isHostLink, secret: initialSecret, testPattern, 
             <span className="font-mono">{room}</span>
           </p>
           {info && !info.exists && !isHostLink && (
-            <p className="mt-2 rounded-xl border border-amber-800/50 bg-amber-950/50 px-3 py-2 text-sm text-amber-200">
+            <p className="mt-2 rounded-xl border border-amber-800/50 light:border-amber-300 bg-amber-950/50 light:bg-amber-50 px-3 py-2 text-sm text-amber-200 light:text-amber-900">
               This meeting hasn&apos;t started yet, or it has ended.
             </p>
           )}
@@ -199,16 +200,16 @@ export function PreJoin({ room, isHostLink, secret: initialSecret, testPattern, 
         {!initialSecret && (
           <label className="block space-y-1">
             <span className="flex items-center gap-1.5 text-sm font-medium">
-              <KeyRound size={14} /> Meeting key
+              <KeyRound size={14} /> Meeting key or invite link
             </span>
             <input
               name="secret"
               type="password"
               value={secret}
-              onChange={(e) => setSecret(e.target.value)}
+              onChange={(e) => setSecret(extractMeetingKey(e.target.value))}
               required
               autoComplete="off"
-              placeholder="Not in your link? Ask the host."
+              placeholder="Paste the invite link your host shared"
               className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 outline-none focus:border-brand"
             />
           </label>

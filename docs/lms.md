@@ -97,10 +97,10 @@ docker compose up -d postgres
 
 # Push Drizzle schema
 cd web
-npx drizzle-kit push --config ../drizzle/drizzle.config.ts
+npm run db:push
 
 # Seed initial institute settings, ICT department, BTECH-ICT program, 2026-AUTUMN term, and super_admin
-npx tsx src/db/seed.ts
+npm run db:seed
 ```
 
-> In containerized deployments (`docker compose up -d --build`), `web/entrypoint.sh` automatically runs `drizzle-kit push` and `seed.ts` on every boot.
+> In containerized deployments (`docker compose up -d --build`), `web/entrypoint.sh` automatically runs `drizzle-kit push` and `seed.ts` on every boot (the super admin is created only on the first).

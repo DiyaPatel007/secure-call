@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { instituteSettings } from "@/db/schema";
 import { getCurrentUser, isAdminRole } from "@/lib/auth/session";
@@ -9,6 +8,7 @@ import {
   extractPaletteFromLogo,
   generateThemePalettes,
 } from "@/lib/branding/color-extract";
+import { logAudit } from "@/lib/audit";
 
 export async function POST(req: Request) {
   const user = await getCurrentUser();
@@ -72,5 +72,6 @@ export async function POST(req: Request) {
     })
     .returning();
 
+  await logAudit({ actorId: user.id, action: "branding.logo_upload", targetType: "branding", req });
   return NextResponse.json({ settings: updated, swatches, primaryHex, accentHex });
 }

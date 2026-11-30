@@ -39,17 +39,48 @@ services:
     volumes:
       - ./livekit.prod.yaml:/etc/livekit.yaml:ro,Z,Z
 
-  web:
-    build: ../web
+  # LMS database. Not published on any host port: only the web container can reach it.
+  postgres:
+    image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
-      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+      POSTGRES_USER: lms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in infra/.env}
+      POSTGRES_DB: dau_lms
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lms -d dau_lms"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: .. #              project root (the Dockerfile copies web/ and drizzle/)
+      dockerfile: web/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY in infra/.env}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in infra/.env}
       LIVEKIT_API_URL: http://livekit:7880 # internal Docker network
       LIVEKIT_PUBLIC_URL: "" #               empty = wss://<same domain>
-      HOST_KEY_SECRET: ${HOST_KEY_SECRET}
+      HOST_KEY_SECRET: ${HOST_KEY_SECRET:?set HOST_KEY_SECRET in infra/.env}
       MAX_PARTICIPANTS: ${MAX_PARTICIPANTS:-400}
+      DATABASE_URL: postgresql://lms:${POSTGRES_PASSWORD}@postgres:5432/dau_lms
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in infra/.env}
+      # Only used the first time, to create the super admin account
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@dau.ac.in}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      UPLOAD_DIR: /app/data/uploads
+    volumes:
+      - lms_storage:/app/data/uploads # uploaded logos and course files
 
 volumes:
   caddy_data:
   caddy_config:
+  pg_data:
+  lms_storage:

@@ -137,6 +137,8 @@ export const users = pgTable("users", {
   programId: uuid("program_id").references(() => programs.id, { onDelete: "set null" }),
   admissionYear: integer("admission_year"),
   passwordHash: text("password_hash"),
+  // Set when an admin creates or resets the password: the user must pick their own at next sign-in.
+  mustChangePassword: boolean("must_change_password").notNull().default(false),
   authProvider: authProviderEnum("auth_provider").notNull().default("local"),
   themePreference: themePreferenceEnum("theme_preference").notNull().default("system"),
   status: userStatusEnum("status").notNull().default("active"),

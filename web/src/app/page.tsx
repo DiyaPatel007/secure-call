@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -42,6 +42,20 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
   const [joinText, setJoinText] = useState("");
+  // Who is signed in: undefined = still checking, null = signed out.
+  const [account, setAccount] = useState<{ role: string } | null | undefined>(undefined);
+  const canCreate = !!account && account.role !== "student";
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : { user: null }))
+      .then((d: { user: { role: string } | null }) => alive && setAccount(d.user))
+      .catch(() => alive && setAccount(null));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   function pickKind(k: Kind) {
     setKind(k);
@@ -94,7 +108,7 @@ export default function Home() {
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6 sm:px-6">
-      <header className="flex items-center justify-between gap-4 border-b border-line/70 pb-4">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line/70 pb-4">
         <div className="flex items-center gap-3">
           <span className="rounded-xl bg-white/95 px-2.5 py-1.5 shadow-sm">
             <Image
@@ -119,12 +133,14 @@ export default function Home() {
             LMS Dashboard
           </Link>
 
-          <Link
-            href="/login"
-            className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-on-brand transition-opacity hover:opacity-90"
-          >
-            Sign In
-          </Link>
+          {account === null && (
+            <Link
+              href="/login?next=/"
+              className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-on-brand transition-opacity hover:opacity-90"
+            >
+              Sign In
+            </Link>
+          )}
           <ThemeToggle />
         </nav>
       </header>
@@ -156,7 +172,7 @@ export default function Home() {
               <button
                 type="submit"
                 disabled={!joinText.trim()}
-                className="rounded-xl px-4 font-medium text-amber-400 hover:bg-brand-soft disabled:text-stone-600 disabled:hover:bg-transparent"
+                className="rounded-xl px-4 font-medium text-amber-400 light:text-amber-700 hover:bg-brand-soft disabled:text-muted disabled:hover:bg-transparent"
               >
                 Join
               </button>
@@ -165,7 +181,28 @@ export default function Home() {
         </div>
 
         <div className="rounded-3xl border border-line bg-surface p-6 shadow-sm">
-          {!created ? (
+          {!created && !canCreate ? (
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-xl font-semibold">Start a meeting</h2>
+                <p className="text-sm text-muted">
+                  {account === undefined
+                    ? "Checking your account…"
+                    : account === null
+                      ? "Faculty and staff sign in with their college account to start a meeting. Anyone with an invite link can join without an account."
+                      : "Only faculty and staff can start meetings. To join one, paste the invite link or code you were given."}
+                </p>
+              </div>
+              {account === null && (
+                <Link
+                  href="/login?next=/"
+                  className="block w-full rounded-xl bg-brand py-3 text-center font-medium text-white hover:bg-brand/90"
+                >
+                  Sign in to start a meeting
+                </Link>
+              )}
+            </div>
+          ) : !created ? (
             <form onSubmit={createMeeting} className="space-y-5">
               <div>
                 <h2 className="text-xl font-semibold">Start a meeting</h2>
@@ -181,7 +218,7 @@ export default function Home() {
                     onClick={() => pickKind(k.value)}
                     aria-pressed={kind === k.value}
                     className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
-                      kind === k.value ? "border-brand bg-brand-soft text-amber-300" : "border-line hover:bg-stone-800/70"
+                      kind === k.value ? "border-brand bg-brand-soft text-amber-300 light:text-amber-700" : "border-line hover:bg-tile"
                     }`}
                   >
                     <k.icon size={18} /> {k.label}
@@ -270,7 +307,7 @@ function CopyField({ label, hint, value, warn }: { label: string; hint: string; 
   return (
     <div className="space-y-1">
       <span className="text-sm font-medium">{label}</span>
-      <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${warn ? "border-amber-700/60 bg-amber-950/40" : "border-line bg-canvas"}`}>
+      <div className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${warn ? "border-amber-700/60 light:border-amber-300 bg-amber-950/40 light:bg-amber-50" : "border-line bg-canvas"}`}>
         <input
           readOnly
           value={value}
@@ -278,11 +315,11 @@ function CopyField({ label, hint, value, warn }: { label: string; hint: string; 
           aria-label={label}
           className="min-w-0 flex-1 bg-transparent font-mono text-xs outline-none"
         />
-        <button onClick={copy} className="rounded-lg p-1.5 text-muted hover:bg-stone-800 hover:text-ink" aria-label={`Copy ${label}`}>
-          {copied ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
+        <button onClick={copy} className="rounded-lg p-1.5 text-muted hover:bg-tile hover:text-ink" aria-label={`Copy ${label}`}>
+          {copied ? <Check size={16} className="text-emerald-400 light:text-emerald-600" /> : <Copy size={16} />}
         </button>
       </div>
-      <p className={`text-xs ${warn ? "text-amber-300" : "text-muted"}`}>{hint}</p>
+      <p className={`text-xs ${warn ? "text-amber-300 light:text-amber-700" : "text-muted"}`}>{hint}</p>
     </div>
   );
 }

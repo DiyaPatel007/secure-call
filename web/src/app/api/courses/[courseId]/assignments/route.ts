@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { assignments, courseEnrollments, notifications } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCourseAccess } from "@/lib/auth/course-access";
+import { containsMeetingKey, meetingKeyRejected } from "@/lib/meeting-key-guard";
 
 const createSchema = z.object({
   title: z.string().trim().min(2).max(160),
@@ -51,6 +52,7 @@ export async function POST(
   if (!access.canManage) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const body = await req.json().catch(() => null);
+  if (containsMeetingKey(body)) return meetingKeyRejected();
   const parsed = createSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(

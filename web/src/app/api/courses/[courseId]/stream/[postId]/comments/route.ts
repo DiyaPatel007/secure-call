@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { postComments, streamPosts } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCourseAccess } from "@/lib/auth/course-access";
+import { containsMeetingKey, meetingKeyRejected } from "@/lib/meeting-key-guard";
 
 const commentSchema = z.object({
   bodyMd: z.string().trim().min(1).max(2000),
@@ -34,6 +35,7 @@ export async function POST(
   }
 
   const body = await req.json().catch(() => null);
+  if (containsMeetingKey(body)) return meetingKeyRejected();
   const parsed = commentSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid comment" }, { status: 400 });

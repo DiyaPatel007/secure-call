@@ -1,22 +1,30 @@
-#!/usr/bin/env bash
+#!/bin/sh
+# Container start-up: check secrets, create/update database tables, seed, start the server.
+# Everything it runs was installed when the image was built (no internet needed here).
 set -e
 
-# Go to project root where package.json and drizzle config live
+# 1) Refuse to run in production with missing or publicly known secrets.
+#    The local docker-compose.yml sets ALLOW_DEV_SECRETS=true to allow the dev defaults.
+if [ "$NODE_ENV" = "production" ] && [ "$ALLOW_DEV_SECRETS" != "true" ]; then
+  case "$SESSION_SECRET" in
+    "" | dev-only-*)
+      echo "ERROR: SESSION_SECRET is missing or still the public dev value. Set it in infra/.env." >&2
+      exit 1 ;;
+  esac
+  if [ "${#SESSION_SECRET}" -lt 32 ]; then
+    echo "ERROR: SESSION_SECRET must be at least 32 characters." >&2
+    exit 1
+  fi
+fi
+
+# 2) Create or update tables to match web/src/db/schema.ts
 cd /app
+./node_modules/.bin/drizzle-kit push --config ./drizzle/drizzle.config.ts
 
-# Install production dependencies – NODE_ENV is production so devDependencies are skipped by default
-npm ci --omit=dev || true
+# 3) Seed institute settings and the first super admin (only if none exists yet)
+cd /app/web
+/app/node_modules/.bin/tsx src/db/seed.ts
 
-# Ensure drizzle-kit and tsx are present for migrations and seeding (dev-only tools).
-# NODE_ENV must be unset/development so npm actually writes to node_modules.
-NODE_ENV=development npm install drizzle-kit@0.31.11 tsx --no-save
-
-# Run migrations using the locally installed binary via npx (resolves from local node_modules)
-npx drizzle-kit push --config ./drizzle/drizzle.config.ts
-
-# Seed the database (adds super-admin if the DB is empty)
-(cd /app/web && /app/node_modules/.bin/tsx src/db/seed.ts)
-
-# Start the Next.js server from the standalone build directory
-cd /app/web/.next/standalone
+# 4) Start the Next.js server
+cd /app/server
 exec "$@"

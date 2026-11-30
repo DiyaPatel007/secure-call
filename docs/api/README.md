@@ -50,14 +50,23 @@ Create a single user account.
     "role": "faculty",
     "studentRollNo": null,
     "employeeId": "EMP-102",
-    "password": "OptionalMin8CharsPassword"
+    "password": "Optional, at least 10 characters"
   }
   ```
-  *(If `password` is omitted, defaults to `Welcome@123`.)*
-- **Response (`201`):** `{ "user": { "id", "email", "username", "fullName", "role", "studentRollNo", "status" } }`
+  *(If `password` is omitted, a random one-time password is generated. Either way the user must change it at first sign-in. Only a `super_admin` may create a `super_admin`.)*
+- **Response (`201`):** `{ "user": { "id", "email", "username", "fullName", "role", "studentRollNo", "status" }, "initialPassword": "Xk7p-m3Qa-9tWz" }`
+
+### `POST /api/admin/users/:userId/reset-password`
+Issues a new one-time password for a user who forgot theirs, signs them out everywhere and forces a password change at next sign-in. Admins cannot reset their own password here, and only a `super_admin` can reset a `super_admin`.
+- **Response (`200`):** `{ "password": "Xk7p-m3Qa-9tWz" }`
+
+### `POST /api/me/password`
+The signed-in user changes their own password. Other sessions are signed out.
+- **Body:** `{ "currentPassword": "...", "newPassword": "at least 10 characters" }`
+- **Response (`200`):** `{ "ok": true }`; `400` with an `error` message if the current password is wrong or the new one is too weak.
 
 ### `POST /api/admin/users/import`
-Bulk-import users from CSV text. Imported users receive the default password `Welcome@123` (`scrypt`-hashed); duplicate emails/usernames are skipped (`onConflictDoNothing`).
+Bulk-import users from CSV text. Each new user gets their own random one-time password (`scrypt`-hashed) and must change it at first sign-in. Rows whose email/username already exists are skipped and reported in `errors`. The response includes `credentials: [{ email, username, fullName, password }]` for the new users, returned only this once.
 - **Body:**
   ```json
   {

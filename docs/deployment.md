@@ -56,7 +56,14 @@ Edit `infra/.env`:
 - `HOST_KEY_SECRET=<generated>`
 - `MAX_PARTICIPANTS=400`
 
-> **LMS Database Variables:** If deploying the full LMS with PostgreSQL 17 in production, ensure `DATABASE_URL`, `SESSION_SECRET`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD` are configured in your Compose environment (see root `docker-compose.yml` for the `postgres` service and volume definitions).
+- `POSTGRES_PASSWORD=<generated>` (run the second command again)
+- `SESSION_SECRET=<generated>` (again; at least 32 characters)
+- `SEED_ADMIN_EMAIL=admin@dau.ac.in`
+- `SEED_ADMIN_PASSWORD=<generated>` (again; at least 12 characters)
+
+> **LMS database:** `docker-compose.prod.yml` runs PostgreSQL 17 (reachable only by the `web` container) and builds `DATABASE_URL` from `POSTGRES_PASSWORD`. Compose refuses to start if a required value is missing, and the app refuses the public dev secrets (`SESSION_SECRET` and the `Admin@12345` password). On the first start the tables are created and the super admin is added from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`; log in, change that password, and you may then remove `SEED_ADMIN_PASSWORD` from `.env`.
+>
+> **Backups:** the database and uploaded files live in the Docker volumes `pg_data` and `lms_storage`. Back them up, and never run `docker compose ... down -v`, which deletes them.
 
 ### 3. Configure LiveKit (`infra/livekit.prod.yaml`)
 - Set `turn.domain` to match your `DOMAIN` (e.g. `meet.college.edu`).
@@ -78,7 +85,7 @@ docker compose -f docker-compose.prod.yml up -d --build
 Useful operational commands:
 ```bash
 # Follow logs
-docker compose -f docker-compose.prod.yml logs -f caddy livekit web
+docker compose -f docker-compose.prod.yml logs -f caddy livekit web postgres
 
 # Update after git pull
 git pull && docker compose -f docker-compose.prod.yml up -d --build
@@ -91,7 +98,8 @@ docker compose -f docker-compose.prod.yml down
 
 ## 5. Pre-Launch Verification Checklist
 
-- [ ] Fresh `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `HOST_KEY_SECRET`, `SESSION_SECRET`, and `SEED_ADMIN_PASSWORD` set (never dev defaults).
+- [ ] Fresh `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `HOST_KEY_SECRET`, `POSTGRES_PASSWORD`, `SESSION_SECRET`, and `SEED_ADMIN_PASSWORD` set (never dev defaults).
+- [ ] Logged in as the super admin and changed its password.
 - [ ] `.env` and `livekit.prod.yaml` excluded from Git.
 - [ ] HTTPS loads cleanly with a valid TLS certificate (no browser security warnings).
 - [ ] Cross-network call verified (e.g., laptop on Wi-Fi + phone on mobile data).

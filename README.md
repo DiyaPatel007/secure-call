@@ -43,8 +43,8 @@ docker compose up -d --build
 
 Once running:
 - **LMS Login:** `http://localhost:3000/login`
-  - **Default Super Admin:** `admin@dau.ac.in` / `Admin@12345` *(change immediately in production via `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`)*
-- **Instant E2EE Meeting / Lecture:** `http://localhost:3000`
+  - **Local dev Super Admin:** `admin@dau.ac.in` / `Admin@12345`. This dev password works only locally (the root `docker-compose.yml` sets `ALLOW_DEV_SECRETS=true`); in production the app refuses it and you must set `SEED_ADMIN_PASSWORD` (see [docs/deployment.md](docs/deployment.md)).
+- **Instant E2EE Meeting / Lecture:** `http://localhost:3000` (sign in as faculty, staff or admin to create one; anyone with the invite link can join without an account)
 - **Admin Console:** `http://localhost:3000/admin/courses` *(requires `admin` or `super_admin` login)*
 
 To stop the stack:
@@ -74,8 +74,8 @@ docker compose down
 
 3. **Push database schema & seed initial data:**
    ```bash
-   npx drizzle-kit push --config ../drizzle/drizzle.config.ts
-   npx tsx src/db/seed.ts
+   npm run db:push
+   npm run db:seed
    ```
 
 4. **Start the development server:**
@@ -107,8 +107,8 @@ Hosts can dynamically toggle the waiting room, screen-sharing permissions, mute 
 ```
 secure-call/
 ├── docker-compose.yml          # Full-stack local/dev Compose (LiveKit + PostgreSQL 17 + Web)
-├── package.json                # Root workspace scripts & shared Drizzle/Zod dependencies
-├── drizzle/                    # Root Drizzle Kit config & initial SQL reference
+├── package.json                # Shortcut scripts (npm run dev/build/start run them in web/)
+├── drizzle/                    # Drizzle Kit config used by the Docker image (tables come from web/src/db/schema.ts)
 ├── infra/                      # Production & dev infra (Caddy HTTPS, LiveKit, TURN, Compose)
 ├── docs/                       # Complete product, admin, API, and architecture documentation
 │   ├── README.md               # Documentation index

@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Search, Upload, UserPlus } from "lucide-react";
+import { Download, KeyRound, Loader2, Search, Upload, UserPlus, X } from "lucide-react";
+
+type Issued = { fullName: string; email: string; username: string; password: string };
 
 type UserRow = {
   id: string;
@@ -32,6 +34,9 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
   const [showImport, setShowImport] = useState(false);
   const [csvText, setCsvText] = useState("email,full_name,role,roll_no\n");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  // One-time passwords just issued (create, import or reset). Shown once, never stored in the page.
+  const [issued, setIssued] = useState<Issued[]>([]);
+  const [importErrors, setImportErrors] = useState<Array<{ line: number; error: string }>>([]);
 
   async function refreshUsers(search = q, rf = roleFilter) {
     setLoading(true);
@@ -50,7 +55,6 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setStatusMsg(null);
-    const chosenPassword = password.trim() || "Welcome@123";
     const res = await fetch("/api/admin/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -60,7 +64,7 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
         fullName,
         role,
         studentRollNo: rollNo || null,
-        password: chosenPassword,
+        password: password.trim() || undefined,
       }),
     });
     const data = await res.json();
@@ -71,9 +75,8 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
       setUsername("");
       setPassword("");
       setRollNo("");
-      setStatusMsg(
-        `Created ${data.user.fullName} (${data.user.role}) · Login: ${data.user.email} / Password: ${chosenPassword}`,
-      );
+      setStatusMsg(`Created ${data.user.fullName} (${data.user.role}).`);
+      setIssued([{ fullName: data.user.fullName, email: data.user.email, username: data.user.username, password: data.initialPassword }]);
       refreshUsers();
     } else {
       setStatusMsg(data.error ?? "Failed to create user");
@@ -91,10 +94,26 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
     const data = await res.json();
     if (res.ok) {
       setShowImport(false);
-      setStatusMsg(`Imported ${data.imported} user(s). ${data.errors?.length ?? 0} error(s).`);
+      setStatusMsg(`Imported ${data.imported} user(s). ${data.errors?.length ?? 0} row(s) skipped.`);
+      setIssued(data.credentials ?? []);
+      setImportErrors(data.errors ?? []);
       refreshUsers();
     } else {
       setStatusMsg(data.error ?? "Import failed");
+    }
+  }
+
+  async function resetPassword(u: UserRow) {
+    if (!window.confirm(`Reset the password of ${u.fullName}? They will be signed out everywhere and must choose a new password with the one-time password you give them.`)) return;
+    setStatusMsg(null);
+    const res = await fetch(`/api/admin/users/${u.id}/reset-password`, { method: "POST" });
+    const data = await res.json();
+    if (res.ok) {
+      setStatusMsg(`Password reset for ${u.fullName}.`);
+      setIssued([{ fullName: u.fullName, email: u.email, username: u.username, password: data.password }]);
+      setImportErrors([]);
+    } else {
+      setStatusMsg(data.error ?? "Reset failed");
     }
   }
 
@@ -158,6 +177,16 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
         </div>
       )}
 
+      {issued.length > 0 && <IssuedPasswords issued={issued} onClose={() => setIssued([])} />}
+
+      {importErrors.length > 0 && (
+        <ul className="space-y-0.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-muted">
+          {importErrors.map((e) => (
+            <li key={e.line}>Line {e.line}: {e.error}</li>
+          ))}
+        </ul>
+      )}
+
       {showCreate && (
         <form onSubmit={handleCreate} className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-6">
           <input
@@ -183,8 +212,8 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
           />
           <input
             type="password"
-            minLength={8}
-            placeholder="Password (default: Welcome@123)"
+            minLength={10}
+            placeholder="Password (leave empty: random)"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className="rounded-lg border border-line bg-tile px-3 py-2 text-sm text-ink"
@@ -231,18 +260,19 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
               <th className="px-4 py-3">Roll No</th>
               <th className="px-4 py-3">Role</th>
               <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {loading ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-muted">
+                <td colSpan={6} className="px-4 py-8 text-center text-muted">
                   <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                 </td>
               </tr>
             ) : users.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-muted">
+                <td colSpan={6} className="px-4 py-8 text-center text-muted">
                   No users found.
                 </td>
               </tr>
@@ -258,12 +288,77 @@ export function UsersDirectory({ initialUsers }: { initialUsers: UserRow[] }) {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-xs text-muted">{u.status}</td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => resetPassword(u)}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted hover:bg-tile hover:text-ink"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      Reset password
+                    </button>
+                  </td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+// Lists freshly issued one-time passwords so the admin can hand them out (or download them).
+// Each user must replace theirs at first sign-in.
+function IssuedPasswords({ issued, onClose }: { issued: Issued[]; onClose: () => void }) {
+  function download() {
+    // A leading = + - @ would make Excel run the cell as a formula: prefix it with '.
+    const quote = (s: string) => `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+    const rows = [["full_name", "email", "username", "one_time_password"], ...issued.map((i) => [i.fullName, i.email, i.username, i.password])];
+    const blob = new Blob([rows.map((r) => r.map(quote).join(",")).join("\r\n")], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `one-time-passwords-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  return (
+    <div className="space-y-3 rounded-xl border border-amber-700/60 light:border-amber-300 bg-amber-950/40 light:bg-amber-50 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-amber-200 light:text-amber-900">
+            One-time password{issued.length > 1 ? "s" : ""}: shown only now
+          </p>
+          <p className="text-xs text-amber-200/80 light:text-amber-900/80">
+            Give each person their own password privately. They must choose a new one when they first sign in.
+          </p>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1 text-muted hover:text-ink">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="max-h-64 overflow-auto rounded-lg border border-line bg-surface">
+        <table className="w-full text-left text-xs">
+          <tbody className="divide-y divide-line">
+            {issued.map((i) => (
+              <tr key={i.email}>
+                <td className="px-3 py-1.5 text-ink">{i.fullName}</td>
+                <td className="px-3 py-1.5 text-muted">{i.email}</td>
+                <td className="px-3 py-1.5 font-mono text-ink">{i.password}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button
+        type="button"
+        onClick={download}
+        className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-on-brand hover:opacity-90"
+      >
+        <Download className="h-3.5 w-3.5" />
+        Download as CSV
+      </button>
     </div>
   );
 }

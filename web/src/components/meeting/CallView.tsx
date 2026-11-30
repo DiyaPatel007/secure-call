@@ -132,7 +132,7 @@ export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: P
         <span className="hidden font-mono text-muted md:inline">{roomCode}</span>
         <button
           onClick={() => setPanel("info")}
-          className={`ml-auto flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${encrypted ? "border-emerald-800/50 bg-emerald-950/60 text-emerald-300" : "border-amber-800/50 bg-amber-950/60 text-amber-300"}`}
+          className={`ml-auto flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${encrypted ? "border-emerald-800/50 light:border-emerald-300 bg-emerald-950/60 light:bg-emerald-50 text-emerald-300 light:text-emerald-700" : "border-amber-800/50 light:border-amber-300 bg-amber-950/60 light:bg-amber-50 text-amber-300 light:text-amber-700"}`}
           title="Encryption details"
         >
           <Lock size={13} /> {encrypted ? "End-to-end encrypted" : cls.mode === "eavesdropper" ? "Eavesdropper demo (no key)" : `Not encrypted (${cls.mode})`}
@@ -203,11 +203,11 @@ export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: P
 
           {pages > 1 && (
             <div className="flex items-center justify-center gap-2 text-sm text-muted">
-              <button onClick={() => setPage(Math.max(0, currentPage - 1))} disabled={currentPage === 0} aria-label="Previous page" className="rounded-full p-1 hover:bg-stone-800 disabled:opacity-30">
+              <button onClick={() => setPage(Math.max(0, currentPage - 1))} disabled={currentPage === 0} aria-label="Previous page" className="rounded-full p-1 hover:bg-tile disabled:opacity-30">
                 <ChevronLeft size={18} />
               </button>
               Page {currentPage + 1} of {pages}
-              <button onClick={() => setPage(Math.min(pages - 1, currentPage + 1))} disabled={currentPage >= pages - 1} aria-label="Next page" className="rounded-full p-1 hover:bg-stone-800 disabled:opacity-30">
+              <button onClick={() => setPage(Math.min(pages - 1, currentPage + 1))} disabled={currentPage >= pages - 1} aria-label="Next page" className="rounded-full p-1 hover:bg-tile disabled:opacity-30">
                 <ChevronRight size={18} />
               </button>
             </div>
@@ -220,7 +220,7 @@ export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: P
               <h2 className="text-lg font-medium">
                 {panel === "people" ? "People" : panel === "chat" ? "In-call messages" : panel === "info" ? "Meeting details" : "Diagnostics"}
               </h2>
-              <button onClick={() => setPanel(null)} aria-label="Close panel" className="rounded-full p-2 text-muted hover:bg-stone-800">
+              <button onClick={() => setPanel(null)} aria-label="Close panel" className="rounded-full p-2 text-muted hover:bg-tile">
                 <X size={18} />
               </button>
             </div>
@@ -285,9 +285,9 @@ export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: P
 
 function Banner({ tone, children }: { tone: "amber" | "blue" | "red"; children: React.ReactNode }) {
   const cls = {
-    amber: "border border-amber-800/50 bg-amber-950/60 text-amber-200",
-    blue: "border border-amber-800/50 bg-brand-soft text-amber-200",
-    red: "border border-red-800/50 bg-red-950/60 text-red-200",
+    amber: "border border-amber-800/50 light:border-amber-300 bg-amber-950/60 light:bg-amber-50 text-amber-200 light:text-amber-900",
+    blue: "border border-amber-800/50 light:border-amber-300 bg-brand-soft text-amber-200 light:text-amber-900",
+    red: "border border-red-800/50 light:border-red-300 bg-red-950/60 light:bg-red-50 text-red-200 light:text-red-800",
   }[tone];
   return <div className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm ${cls}`}>{children}</div>;
 }

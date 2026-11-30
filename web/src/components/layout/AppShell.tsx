@@ -1,8 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { BookOpen, Calendar, LayoutDashboard, Shield, Video } from "lucide-react";
 import type { SessionUser } from "@/lib/auth/session";
 import { UserMenu } from "./UserMenu";
+import { NotificationBell } from "./NotificationBell";
 
 export function AppShell({
   user,
@@ -15,6 +17,8 @@ export function AppShell({
   shortName?: string;
   children: React.ReactNode;
 }) {
+  // Signed in with a one-time password: choose your own before using anything.
+  if (user.mustChangePassword) redirect("/change-password");
   const isAdmin = user.role === "super_admin" || user.role === "admin";
 
   return (
@@ -78,7 +82,10 @@ export function AppShell({
             </nav>
           </div>
 
-          <UserMenu user={user} />
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            <UserMenu user={user} />
+          </div>
         </div>
       </header>
 

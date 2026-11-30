@@ -17,6 +17,9 @@ export default async function AdminLayout({
   if (!isAdminRole(user.role)) {
     redirect("/dashboard");
   }
+  if (user.mustChangePassword) {
+    redirect("/change-password");
+  }
 
   const navItems = [
     { href: "/admin/courses", label: "Courses" },

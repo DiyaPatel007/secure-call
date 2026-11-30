@@ -207,7 +207,7 @@ export function DashboardClient({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-ink">
-            Welcome back, {user.fullName.split(" ")[0]}
+            Welcome back, {user.fullName}
           </h1>
           <p className="mt-1 text-sm text-muted">
             {isAdmin
@@ -248,16 +248,17 @@ export function DashboardClient({
           {isAdmin && (
             <Link
               href="/admin/courses"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:border-brand"
+              className="inline-flex md:hidden items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:border-brand"
             >
               <Shield className="h-4 w-4 text-brand" />
               <span>Manage Courses &amp; Rosters</span>
             </Link>
           )}
 
+          {/* The header has these two links on wider screens; phones only see them here. */}
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:border-brand"
+            className="inline-flex md:hidden items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:border-brand"
           >
             <Video className="h-4 w-4 text-brand" />
             <span>Ad-Hoc E2EE Call</span>

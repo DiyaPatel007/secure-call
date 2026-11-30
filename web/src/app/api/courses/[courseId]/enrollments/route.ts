@@ -10,6 +10,7 @@ import {
 } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCourseAccess } from "@/lib/auth/course-access";
+import { logAudit } from "@/lib/audit";
 
 const courseRoleZ = z.enum(["instructor", "co_instructor", "ta", "student", "auditor"]);
 
@@ -271,6 +272,7 @@ export async function POST(
     );
   }
 
+  await logAudit({ actorId: user.id, action: "enrollment.add", targetType: "course", targetId: courseId, metadata: { enrolled: enrolledCount }, req });
   return NextResponse.json(
     { enrolled: enrolledCount, notFound },
     { status: 201 },
@@ -321,6 +323,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Enrollment not found" }, { status: 404 });
   }
 
+  await logAudit({ actorId: user.id, action: "enrollment.update", targetType: "course", targetId: courseId, metadata: { userId: parsed.data.userId, ...updates }, req });
   return NextResponse.json({ enrollment: updated });
 }
 
@@ -358,5 +361,6 @@ export async function DELETE(
       ),
     );
 
+  await logAudit({ actorId: user.id, action: "enrollment.remove", targetType: "course", targetId: courseId, metadata: { userId: targetUserId }, req });
   return NextResponse.json({ removed: true });
 }

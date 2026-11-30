@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, LogOut, Shield, User as UserIcon } from "lucide-react";
+import { ChevronDown, KeyRound, LogOut, Shield, User as UserIcon } from "lucide-react";
 import type { SessionUser } from "@/lib/auth/session";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
 
@@ -70,6 +70,14 @@ export function UserMenu({ user }: { user: SessionUser }) {
                   <span>Admin Console</span>
                 </Link>
               )}
+              <Link
+                href="/change-password"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-ink hover:bg-tile"
+              >
+                <KeyRound className="h-4 w-4 text-brand" />
+                <span>Change password</span>
+              </Link>
               <button
                 type="button"
                 onClick={handleSignOut}

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 
 export type ThemeMode = "light" | "dark" | "system";
@@ -17,12 +17,33 @@ const ThemeContext = createContext<ThemeContextValue>({
   setTheme: () => {},
 });
 
-function resolveTheme(mode: ThemeMode): "light" | "dark" {
-  if (mode === "light" || mode === "dark") return mode;
-  if (typeof window !== "undefined" && window.matchMedia) {
-    return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+const STORAGE_KEY = "lms-theme";
+const THEME_EVENT = "lms-theme-change";
+const LIGHT_QUERY = "(prefers-color-scheme: light)";
+
+function readStoredTheme(): ThemeMode | null {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored === "light" || stored === "dark" || stored === "system" ? stored : null;
+  } catch {
+    return null;
   }
-  return "dark";
+}
+
+// Fires when this tab calls setTheme, or another tab changes localStorage.
+function subscribeToStoredTheme(onChange: () => void) {
+  window.addEventListener(THEME_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(THEME_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function subscribeToSystemTheme(onChange: () => void) {
+  const mq = window.matchMedia(LIGHT_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
 }
 
 export function ThemeProvider({
@@ -32,36 +53,32 @@ export function ThemeProvider({
   children: React.ReactNode;
   defaultTheme?: ThemeMode;
 }) {
-  const [theme, setThemeState] = useState<ThemeMode>(defaultTheme);
-  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("dark");
+  // The chosen theme lives in localStorage and the OS preference in a media query:
+  // both are outside React, so read them with useSyncExternalStore. The server
+  // snapshot (defaultTheme / dark) is used for the first render, so hydration matches.
+  const theme = useSyncExternalStore(
+    subscribeToStoredTheme,
+    () => readStoredTheme() ?? defaultTheme,
+    () => defaultTheme,
+  );
+  const prefersLight = useSyncExternalStore(
+    subscribeToSystemTheme,
+    () => window.matchMedia(LIGHT_QUERY).matches,
+    () => false,
+  );
+  const resolvedTheme: "light" | "dark" =
+    theme === "system" ? (prefersLight ? "light" : "dark") : theme;
 
+  // Apply it to the page (this effect only updates the DOM, it sets no React state).
   useEffect(() => {
-    const stored = localStorage.getItem("lms-theme") as ThemeMode | null;
-    const initial = stored === "light" || stored === "dark" || stored === "system" ? stored : defaultTheme;
-    setThemeState(initial);
-    const resolved = resolveTheme(initial);
-    setResolvedTheme(resolved);
-    document.documentElement.dataset.theme = resolved;
-
-    const mq = window.matchMedia("(prefers-color-scheme: light)");
-    const onChange = () => {
-      const current = (localStorage.getItem("lms-theme") as ThemeMode | null) ?? defaultTheme;
-      if (current === "system") {
-        const next = resolveTheme("system");
-        setResolvedTheme(next);
-        document.documentElement.dataset.theme = next;
-      }
-    };
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, [defaultTheme]);
+    document.documentElement.dataset.theme = resolvedTheme;
+  }, [resolvedTheme]);
 
   const setTheme = (mode: ThemeMode) => {
-    setThemeState(mode);
-    localStorage.setItem("lms-theme", mode);
-    const resolved = resolveTheme(mode);
-    setResolvedTheme(resolved);
-    document.documentElement.dataset.theme = resolved;
+    try {
+      localStorage.setItem(STORAGE_KEY, mode);
+    } catch {}
+    window.dispatchEvent(new Event(THEME_EVENT)); // re-read the store in this tab
 
     // Persist asynchronously if user is logged in (ignore errors when anonymous)
     fetch("/api/me/preferences", {
@@ -104,6 +121,8 @@ export function ThemeToggle() {
             type="button"
             role="radio"
             aria-checked={active}
+            aria-label={label}
+            title={label}
             onClick={() => setTheme(value)}
             className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
               active
@@ -112,7 +131,8 @@ export function ThemeToggle() {
             }`}
           >
             <Icon className="h-3.5 w-3.5" />
-            <span>{label}</span>
+            {/* Icons only on phones; the label is still read out and shown as a tooltip. */}
+            <span className="hidden sm:inline">{label}</span>
           </button>
         );
       })}

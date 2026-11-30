@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Lock, Mail } from "lucide-react";
 
 export function LoginForm({
-  redirectTo = "/",
+  redirectTo = "/dashboard",
 }: {
   redirectTo?: string;
 }) {
@@ -32,7 +32,8 @@ export function LoginForm({
         setLoading(false);
         return;
       }
-      router.push(redirectTo);
+      // A one-time password from the admin must be replaced first.
+      router.push(data.user?.mustChangePassword ? "/change-password" : redirectTo);
       router.refresh();
     } catch {
       setError("Network error. Please try again.");
@@ -67,7 +68,7 @@ export function LoginForm({
             autoComplete="username"
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
-            placeholder="admin@dau.ac.in"
+            placeholder="you@dau.ac.in"
             className="w-full rounded-lg border border-line bg-tile py-2.5 pl-9 pr-3 text-sm text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none"
           />
         </div>

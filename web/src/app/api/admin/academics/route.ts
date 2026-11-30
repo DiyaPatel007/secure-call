@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { academicTerms, cohorts, departments, programs } from "@/db/schema";
 import { getCurrentUser, isAdminRole } from "@/lib/auth/session";
+import { logAudit } from "@/lib/audit";
 
 const actionSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -70,6 +71,7 @@ export async function POST(req: Request) {
       .insert(departments)
       .values({ code: data.code.toUpperCase(), name: data.name })
       .returning();
+    await logAudit({ actorId: actor.id, action: `academics.create_${data.kind}`, targetType: data.kind, req });
     return NextResponse.json({ created }, { status: 201 });
   }
 
@@ -84,6 +86,7 @@ export async function POST(req: Request) {
         isCurrent: data.isCurrent,
       })
       .returning();
+    await logAudit({ actorId: actor.id, action: `academics.create_${data.kind}`, targetType: data.kind, req });
     return NextResponse.json({ created }, { status: 201 });
   }
 
@@ -96,5 +99,6 @@ export async function POST(req: Request) {
       graduationYear: data.graduationYear ?? null,
     })
     .returning();
+  await logAudit({ actorId: actor.id, action: `academics.create_${data.kind}`, targetType: data.kind, req });
   return NextResponse.json({ created }, { status: 201 });
 }

@@ -8,6 +8,7 @@ import {
   SESSION_COOKIE_NAME,
   verifyPassword,
 } from "@/lib/auth/session";
+import { logAudit } from "@/lib/audit";
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1, "Email or username is required"),
@@ -34,6 +35,14 @@ export async function POST(req: Request) {
     .limit(1);
 
   if (!user || !verifyPassword(password, user.passwordHash)) {
+    await logAudit({
+      actorId: user?.id,
+      action: "auth.login_failed",
+      targetType: "user",
+      targetId: user?.id,
+      metadata: { identifier: normalized },
+      req,
+    });
     return NextResponse.json(
       { error: "Invalid email/username or password" },
       { status: 401 },
@@ -51,6 +60,7 @@ export async function POST(req: Request) {
     ipAddress: req.headers.get("x-forwarded-for"),
     userAgent: req.headers.get("user-agent"),
   });
+  await logAudit({ actorId: user.id, action: "auth.login", targetType: "user", targetId: user.id, req });
 
   const res = NextResponse.json({
     user: {
@@ -60,6 +70,7 @@ export async function POST(req: Request) {
       fullName: user.fullName,
       role: user.role,
       themePreference: user.themePreference,
+      mustChangePassword: user.mustChangePassword,
     },
   });
 

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { eq } from "drizzle-orm";
 import { db } from "./index";
 import { academicTerms, departments, instituteSettings, programs, users } from "./schema";
 import { DEFAULT_PALETTES } from "@/lib/branding/color-extract";
@@ -55,8 +56,30 @@ export async function seedDatabase() {
     })
     .onConflictDoNothing();
 
-  const adminEmail = process.env.SEED_ADMIN_EMAIL ?? "admin@dau.ac.in";
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? "Admin@12345";
+  // The first super admin is created only once. After that, the password lives in the
+  // database (changed by the admin), so later starts don't need SEED_ADMIN_PASSWORD.
+  const [existingAdmin] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.role, "super_admin"))
+    .limit(1);
+  if (existingAdmin) {
+    console.log("Seeded institute_settings, ICT department and 2026-AUTUMN term (super_admin already exists).");
+    return;
+  }
+
+  const DEV_ADMIN_PASSWORD = "Admin@12345";
+  const adminEmail = process.env.SEED_ADMIN_EMAIL || "admin@dau.ac.in";
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD || DEV_ADMIN_PASSWORD;
+
+  // On a server, never create an admin with the password written in this repository.
+  const strict =
+    process.env.NODE_ENV === "production" && process.env.ALLOW_DEV_SECRETS !== "true";
+  if (strict && (adminPassword === DEV_ADMIN_PASSWORD || adminPassword.length < 12)) {
+    throw new Error(
+      "Set SEED_ADMIN_PASSWORD (at least 12 characters, not the dev default) to create the first super admin.",
+    );
+  }
 
   await db
     .insert(users)
@@ -68,6 +91,8 @@ export async function seedDatabase() {
       role: "super_admin",
       passwordHash: hashPassword(adminPassword),
       authProvider: "local",
+      // On a server the password came from .env, so it must be replaced at first sign-in.
+      mustChangePassword: strict,
       status: "active",
     })
     .onConflictDoNothing();

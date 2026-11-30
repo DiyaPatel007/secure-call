@@ -76,6 +76,8 @@ export function readMeetingSecrets(room: string): MeetingSecrets {
     try {
       found = JSON.parse(sessionStorage.getItem(storeKey) ?? "{}");
     } catch {}
+    // A class this browser started (see rememberHostedMeeting) can be reopened from the LMS.
+    if (!found.secret) found = readHostedMeeting(room) ?? found;
   }
   return found;
 }
@@ -84,6 +86,53 @@ export function rememberMeetingSecrets(room: string, s: MeetingSecrets) {
   try {
     sessionStorage.setItem(`secure-call:${room}`, JSON.stringify(s));
   } catch {}
+}
+
+// --- Live classes started from a course -------------------------------------------------
+// The teacher's browser creates the key. It is kept ONLY in this browser (localStorage), never
+// sent to the server, so reloading the course page or opening the room in another tab still
+// works. On another device the teacher uses the host link they copied.
+
+const hostedKey = (room: string) => `secure-call:hosted:${room}`;
+
+export function rememberHostedMeeting(room: string, s: MeetingSecrets) {
+  try {
+    localStorage.setItem(hostedKey(room), JSON.stringify(s));
+  } catch {}
+  rememberMeetingSecrets(room, s);
+}
+
+/** Raw stored value (a string, so it can be used as a stable useSyncExternalStore snapshot). */
+export function readHostedMeetingRaw(room: string): string | null {
+  try {
+    return localStorage.getItem(hostedKey(room));
+  } catch {
+    return null;
+  }
+}
+
+export function readHostedMeeting(room: string): MeetingSecrets | null {
+  const raw = readHostedMeetingRaw(room);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as MeetingSecrets;
+  } catch {
+    return null;
+  }
+}
+
+export function forgetHostedMeeting(room: string) {
+  try {
+    localStorage.removeItem(hostedKey(room));
+  } catch {}
+}
+
+/** Accepts a bare key or a whole invite link pasted into the key field, and returns the key. */
+export function extractMeetingKey(input: string): string {
+  const text = input.trim();
+  const hash = text.indexOf("#");
+  if (hash === -1) return text;
+  return new URLSearchParams(text.slice(hash + 1)).get("key") ?? text;
 }
 
 function base64Url(bytes: Uint8Array): string {

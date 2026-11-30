@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { courses } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCourseAccess } from "@/lib/auth/course-access";
+import { logAudit } from "@/lib/audit";
 
 const updateCourseSchema = z.object({
   code: z.string().trim().min(2).max(20).optional(),
@@ -87,11 +88,12 @@ export async function PATCH(
     .where(eq(courses.id, courseId))
     .returning();
 
+  await logAudit({ actorId: user.id, action: data.isArchived === true ? "course.archive" : "course.update", targetType: "course", targetId: courseId, metadata: { fields: Object.keys(updateFields) }, req });
   return NextResponse.json({ course: updated });
 }
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ courseId: string }> },
 ) {
   const user = await getCurrentUser();
@@ -111,5 +113,6 @@ export async function DELETE(
   }
 
   await db.delete(courses).where(eq(courses.id, courseId));
+  await logAudit({ actorId: user.id, action: "course.delete", targetType: "course", targetId: courseId, metadata: { code: access.course.code, title: access.course.title }, req });
   return NextResponse.json({ deleted: true });
 }

@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { instituteSettings } from "@/db/schema";
 import { getCurrentUser, isAdminRole } from "@/lib/auth/session";
 import { DEFAULT_PALETTES, generateThemePalettes } from "@/lib/branding/color-extract";
+import { logAudit } from "@/lib/audit";
 
 const updateBrandingSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
@@ -89,5 +90,6 @@ export async function PATCH(req: Request) {
     })
     .returning();
 
+  await logAudit({ actorId: user.id, action: "branding.update", targetType: "branding", req });
   return NextResponse.json({ settings: updated });
 }

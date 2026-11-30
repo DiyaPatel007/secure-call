@@ -63,9 +63,15 @@ export function MeetingRoom({ roomCode }: { roomCode: string }) {
         <LogOut size={32} className="text-muted" />
         <h1 className="text-2xl font-semibold">{cls.error ?? "You left the meeting."}</h1>
         <div className="flex gap-3">
-          {last && (
+          {/* After "end for everyone" only the host can start it again; a removed person stays out. */}
+          {last && cls.endReason === "left" && (
             <button onClick={() => join(last)} className="rounded-full border border-line px-5 py-2 text-sm hover:bg-surface">
               Rejoin
+            </button>
+          )}
+          {last && cls.endReason === "meeting-ended" && cls.isHostUser && (
+            <button onClick={() => join(last)} className="rounded-full border border-line px-5 py-2 text-sm hover:bg-surface">
+              Restart meeting
             </button>
           )}
           <Link href="/" className="rounded-full bg-brand px-5 py-2 text-sm text-white hover:bg-brand/90">

@@ -342,6 +342,10 @@ export function CourseClassworkClient({
       setErrorMsg("Enter a valid non-negative score.");
       return;
     }
+    if (numericScore > gradingAssignment.maxPoints) {
+      setErrorMsg(`The score can be at most ${gradingAssignment.maxPoints}.`);
+      return;
+    }
     setSavingGradeId(studentId);
     setErrorMsg(null);
     try {

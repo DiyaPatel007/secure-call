@@ -20,10 +20,10 @@
 When the database is initialized (`web/src/db/seed.ts`), a default `super_admin` account is created:
 - **Email:** `admin@dau.ac.in` *(override with `SEED_ADMIN_EMAIL`)*
 - **Username:** `admin`
-- **Password:** `Admin@12345` *(override with `SEED_ADMIN_PASSWORD`)*
+- **Password:** `Admin@12345` locally *(set `SEED_ADMIN_PASSWORD`; in production it is required and the dev password is refused)*
 
 > [!CAUTION]
-> **Change the default credentials before going live.** Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in your environment before first boot, or create a new `super_admin` account and deactivate the default one in PostgreSQL.
+> **Production refuses the dev credentials.** Set `SEED_ADMIN_EMAIL` and a strong `SEED_ADMIN_PASSWORD` (12+ characters) in `infra/.env` before the first boot, then change the password after logging in. The super admin is created only once: later boots skip it.
 
 ---
 
@@ -53,7 +53,7 @@ When the database is initialized (`web/src/db/seed.ts`), a default `super_admin`
 
 ### A. Onboarding Users (Single & CSV Bulk Import)
 Navigate to **`/admin/users`**:
-1. **Single User Creation:** Fill in Email, Username, Full Name, Role (`student`, `faculty`, `staff`, `admin`, `super_admin`), optional Roll No / Employee ID, and initial password (defaults to `Welcome@123` if omitted via API).
+1. **Single User Creation:** Fill in Email, Username, Full Name, Role (`student`, `faculty`, `staff`, `admin`, `super_admin`), optional Roll No / Employee ID, and an optional initial password. Leave it empty and a random one-time password is generated. The password is shown once on screen; hand it to the person privately.
 2. **CSV Bulk Import (`POST /api/admin/users/import`):**
    Upload or paste CSV text with a header row. Supported columns:
    ```csv
@@ -63,8 +63,10 @@ Navigate to **`/admin/users`**:
    ```
    - Accepted header aliases: `fullName` / `full_name` / `name`, and `roll_no` / `student_roll_no`.
    - If `username` is omitted, it defaults to the local part of `email` (before `@`).
-   - All CSV-imported users receive the initial password `Welcome@123` (hashed with `scrypt`). Duplicate emails/usernames are safely skipped (`onConflictDoNothing`).
-3. **Search & Filter:** Filter the directory by keyword (name, email, roll no, username) or by role.
+   - Every imported user gets their **own random one-time password**. After the import the page lists them once with a **Download as CSV** button; hand each person theirs privately (for example through the class representative or the college email). Rows whose email or username already exists are skipped and listed.
+4. **First sign-in:** anyone signing in with a one-time password must choose their own password (at least 10 characters) before they can use the LMS. Users can change it later from their menu (**Change password**).
+5. **Forgotten password:** click **Reset password** next to the user. They are signed out everywhere and get a new one-time password, shown to you once. Only a super admin can reset a super admin.
+6. **Search & Filter:** Filter the directory by keyword (name, email, roll no, username) or by role.
 
 ### B. Creating Courses & Enrolling Students
 Navigate to **`/admin/courses`**:

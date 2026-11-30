@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema";
 
@@ -20,11 +20,26 @@ export type SessionUser = {
   avatarUrl: string | null;
   themePreference: "light" | "dark" | "system";
   status: "active" | "suspended" | "graduated" | "invited";
+  mustChangePassword: boolean;
 };
 
+const DEV_SESSION_SECRET = "dev-only-session-secret-change-me-in-prod";
+
+// The public dev default is fine on a laptop, never on a server: in production
+// (unless ALLOW_DEV_SECRETS=true, set only by the local docker-compose.yml)
+// a missing, default or short secret is an error instead of a silent fallback.
+function sessionSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  const strict =
+    process.env.NODE_ENV === "production" && process.env.ALLOW_DEV_SECRETS !== "true";
+  if (strict && (!secret || secret.startsWith("dev-only-") || secret.length < 32)) {
+    throw new Error("SESSION_SECRET must be set to a random value of at least 32 characters.");
+  }
+  return secret || DEV_SESSION_SECRET;
+}
+
 function hashToken(rawToken: string): string {
-  const secret = process.env.SESSION_SECRET ?? "dev-only-session-secret-change-me-in-prod";
-  return crypto.createHmac("sha256", secret).update(rawToken).digest("hex");
+  return crypto.createHmac("sha256", sessionSecret()).update(rawToken).digest("hex");
 }
 
 export function verifyPassword(password: string, storedHash: string | null): boolean {
@@ -73,7 +88,6 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   if (!rawToken) return null;
 
   const tokenHash = hashToken(rawToken);
-  const now = new Date();
 
   const rows = await db
     .select({
@@ -87,15 +101,30 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
       avatarUrl: users.avatarUrl,
       themePreference: users.themePreference,
       status: users.status,
+      mustChangePassword: users.mustChangePassword,
     })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
-    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, now)))
+    // Expiry is compared with the database clock: reading the time in JavaScript here would break
+    // Next.js prerendering of every page that checks the login.
+    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, sql`now()`)))
     .limit(1);
 
   const user = rows[0];
   if (!user || user.status !== "active") return null;
   return user;
+}
+
+/** Signs the user out everywhere except the session holding keepRawToken (after a password change). */
+export async function deleteOtherSessions(userId: string, keepRawToken: string): Promise<void> {
+  await db
+    .delete(sessions)
+    .where(and(eq(sessions.userId, userId), ne(sessions.tokenHash, hashToken(keepRawToken))));
+}
+
+/** Signs the user out on every device (after an admin resets their password). */
+export async function deleteAllSessions(userId: string): Promise<void> {
+  await db.delete(sessions).where(eq(sessions.userId, userId));
 }
 
 export function isAdminRole(role: UserRole): boolean {

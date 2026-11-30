@@ -67,17 +67,17 @@ cp .env.example .env.local
 | `MAX_PARTICIPANTS` | Maximum participants per room | `400` |
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://lms:lms_dev_password@localhost:5432/dau_lms` |
 | `SESSION_SECRET` | HMAC-SHA256 secret for signing `lms_session` tokens | `dev-only-session-secret-change-me-in-prod` |
-| `UPLOAD_DIR` | Directory for uploaded branding assets | `/app/data/uploads` |
+| `UPLOAD_DIR` | Directory for uploaded branding assets | `./data/uploads` locally, `/app/data/uploads` in Docker |
 | `SEED_ADMIN_EMAIL` | Optional override for initial super-admin email | `admin@dau.ac.in` |
-| `SEED_ADMIN_PASSWORD` | Optional override for initial super-admin password | `Admin@12345` |
+| `SEED_ADMIN_PASSWORD` | Initial super-admin password (required in production: 12+ characters, not the dev default) | `Admin@12345` (dev only) |
 
 ### 2. Install, Push Schema & Seed
 Make sure PostgreSQL and LiveKit are running (e.g., `docker compose up -d livekit postgres` from the repo root):
 
 ```bash
 npm install
-npx drizzle-kit push --config ../drizzle/drizzle.config.ts
-npx tsx src/db/seed.ts
+npm run db:push   # create/update tables from src/db/schema.ts
+npm run db:seed   # institute settings, sample term, first super admin (reads .env.local)
 ```
 
 ### 3. Run Dev Server
@@ -94,12 +94,14 @@ Open [http://localhost:3000](http://localhost:3000).
 - `npm run build` — Build standalone production bundle
 - `npm run start` — Run Next.js production server
 - `npm run lint` — Run ESLint (`eslint-config-next`)
+- `npm run db:push` — Create or update database tables to match `src/db/schema.ts`
+- `npm run db:seed` — Seed institute settings and the first super admin (skipped if one exists)
 
 ---
 
 ## Containerization
 
-`web/Dockerfile` builds a `node:24-alpine` image using Next.js `output: "standalone"`. On startup, `web/entrypoint.sh` automatically runs `drizzle-kit push` and `src/db/seed.ts` before starting `node web/server.js` on port `3000`.
+`web/Dockerfile` builds a `node:24-alpine` image (build context: the repository root) using Next.js `output: "standalone"`. Database tools (`drizzle-kit`, `tsx`) are installed at build time, so the container needs no internet access to start. On startup, `web/entrypoint.sh` checks that `SESSION_SECRET` is not a dev value (unless `ALLOW_DEV_SECRETS=true`), runs `drizzle-kit push` and `src/db/seed.ts`, then starts `node server.js` on port `3000` as the unprivileged `node` user.
 
 From the repository root:
 ```bash
