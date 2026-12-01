@@ -23,13 +23,13 @@ export function UserMenu({ user }: { user: SessionUser }) {
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 rounded-xl border border-line bg-tile px-3 py-1.5 text-sm text-ink transition-colors hover:border-brand"
+        className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-sm text-nav-ink transition-colors hover:bg-white/10"
       >
-        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-soft text-xs font-bold text-brand">
+        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs font-bold text-on-brand">
           {user.fullName.charAt(0).toUpperCase()}
         </div>
         <span className="hidden font-medium sm:inline">{user.fullName}</span>
-        <ChevronDown className="h-3.5 w-3.5 text-muted" />
+        <ChevronDown className="h-3.5 w-3.5 text-nav-muted" />
       </button>
 
       {open && (
@@ -52,10 +52,8 @@ export function UserMenu({ user }: { user: SessionUser }) {
               </div>
             </div>
 
-            <div className="border-b border-line py-3">
-              <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted">
-                Appearance
-              </div>
+            <div className="flex items-center justify-between border-b border-line py-3">
+              <span className="text-sm text-ink">Appearance</span>
               <ThemeToggle />
             </div>
 

@@ -304,7 +304,7 @@ export function CourseClassworkClient({
       setActiveStudentAssignment((prev) =>
         prev ? { ...prev, mySubmission: updatedSub } : null,
       );
-      setFeedback(action === "turn_in" ? "Assignment turned in!" : "Submission returned to draft.");
+      setFeedback(action === "turn_in" ? "Assignment submitted." : "Submission returned to draft.");
       router.refresh();
     } finally {
       setSubmitting(false);
@@ -404,7 +404,7 @@ export function CourseClassworkClient({
           <button
             type="button"
             onClick={() => setTopicFilter("all")}
-            className={`rounded-full px-3 py-1 text-xs font-medium ${
+            className={`rounded-sm px-3 py-1 text-xs font-medium ${
               topicFilter === "all"
                 ? "bg-brand text-on-brand"
                 : "border border-line bg-surface text-muted hover:text-ink"
@@ -417,7 +417,7 @@ export function CourseClassworkClient({
               key={t.id}
               type="button"
               onClick={() => setTopicFilter(t.id)}
-              className={`rounded-full px-3 py-1 text-xs font-medium ${
+              className={`rounded-sm px-3 py-1 text-xs font-medium ${
                 topicFilter === t.id
                   ? "bg-brand text-on-brand"
                   : "border border-line bg-surface text-muted hover:text-ink"

@@ -60,7 +60,7 @@ function TileInner({ participant, version, source = Track.Source.Camera, speakin
         </span>
       )}
       {failing && (
-        <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-red-600 px-2 py-1 text-xs text-white" title="Can't decrypt: this person may have a different meeting key">
+        <span className="absolute right-2 top-2 flex items-center gap-1 rounded-sm bg-red-600 px-2 py-1 text-xs text-white" title="Can't decrypt: this person may have a different meeting key">
           <ShieldAlert size={14} /> Can&apos;t decrypt
         </span>
       )}

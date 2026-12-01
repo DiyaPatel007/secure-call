@@ -29,7 +29,7 @@ export async function GET() {
       shortName: "DAU",
       platformTitle: "DAU LMS",
       tagline: "formerly DA-IICT",
-      primaryHex: "#d97724",
+      primaryHex: "#dc5050",
       accentHex: "#2563eb",
       lightTokens: DEFAULT_PALETTES.lightTokens,
       darkTokens: DEFAULT_PALETTES.darkTokens,
@@ -60,7 +60,7 @@ export async function PATCH(req: Request) {
     .where(eq(instituteSettings.id, 1))
     .limit(1);
 
-  const primaryHex = parsed.data.primaryHex ?? existing?.primaryHex ?? "#d97724";
+  const primaryHex = parsed.data.primaryHex ?? existing?.primaryHex ?? "#dc5050";
   const accentHex = parsed.data.accentHex ?? existing?.accentHex ?? "#2563eb";
   const { lightTokens, darkTokens } = generateThemePalettes(primaryHex, accentHex);
 

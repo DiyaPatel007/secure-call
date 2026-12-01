@@ -52,7 +52,7 @@ export function ChatPanel({ messages, canSend, onSend }: Props) {
         })}
       </div>
       <form onSubmit={submit} className="p-3">
-        <div className="flex items-center gap-2 rounded-full bg-canvas px-4">
+        <div className="flex items-center gap-2 rounded-sm bg-canvas px-4">
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}

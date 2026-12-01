@@ -45,7 +45,7 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - lms_storage:/app/data/uploads
+      - lms_storage:/app/data # uploads and recordings
     environment:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-dev-only-secret-change-me-before-deploying-0001}
@@ -56,6 +56,16 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql://lms:lms_dev_password@postgres:5432/dau_lms}
       SESSION_SECRET: ${SESSION_SECRET:-dev-only-session-secret-change-me-in-prod}
       UPLOAD_DIR: ${UPLOAD_DIR:-/app/data/uploads}
+      # Recordings: local disk now; STORAGE_DRIVER=s3 + S3_* for cloud storage (see infra/.env.prod.example)
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      STORAGE_DIR: /app/data/storage
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      RECORDING_MAX_MB: ${RECORDING_MAX_MB:-4096}
       # LOCAL USE ONLY: lets the production image start with the public dev secrets above
       # (and the dev admin login admin@dau.ac.in / Admin@12345). Never set this on a server.
       ALLOW_DEV_SECRETS: "true"

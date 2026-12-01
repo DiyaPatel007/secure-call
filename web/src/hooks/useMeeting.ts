@@ -98,6 +98,8 @@ export function useMeeting(roomCode: string) {
   const [kind, setKind] = useState<MeetingKind>("meeting");
   const [waitingRoomOn, setWaitingRoomOn] = useState(true);
   const [everyoneCanShare, setEveryoneCanShare] = useState(false);
+  // The host is recording: shown to everyone as a banner (set in the room metadata by the server).
+  const [recordingOn, setRecordingOn] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [unread, setUnread] = useState(0);
@@ -216,6 +218,7 @@ export function useMeeting(roomCode: string) {
       setKind(m.kind === "lecture" ? "lecture" : "meeting");
       setWaitingRoomOn(m.waitingRoom !== false);
       setEveryoneCanShare(m.everyoneCanShare === true);
+      setRecordingOn(m.recording === true);
     } catch {}
   }, []);
 
@@ -395,6 +398,7 @@ export function useMeeting(roomCode: string) {
   // ---------- actions ----------
 
   const leave = useCallback(() => void roomRef.current?.disconnect(), []);
+  const getHostKey = useCallback(() => settingsRef.current?.hostKey, []);
 
   const toggleMic = useCallback(async () => {
     const lp = roomRef.current?.localParticipant;
@@ -530,6 +534,8 @@ export function useMeeting(roomCode: string) {
     decryptState,
     join,
     leave,
+    getHostKey,
+    recordingOn,
     toggleMic,
     toggleCam,
     toggleScreen,

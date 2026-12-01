@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import Image from "next/image";
+import { Logo } from "@/components/Logo";
 import { createLocalVideoTrack, type LocalVideoTrack } from "livekit-client";
 import { KeyRound, Lock, Mic, MicOff, Video, VideoOff } from "lucide-react";
 import { createTestPatternTrack } from "@/lib/testPattern";
@@ -112,17 +112,9 @@ export function PreJoin({ room, isHostLink, secret: initialSecret, testPattern, 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6 sm:px-6">
       <header className="mb-6 flex items-center gap-3">
-        <span className="rounded-xl bg-white/95 px-2.5 py-1.5 shadow-sm">
-          <Image
-            src="/dau.png"
-            alt="Dhirubhai Ambani University (formerly DA-IICT)"
-            width={1115}
-            height={855}
-            unoptimized
-            className="h-9 w-auto"
-          />
-        </span>
-        <span className="pl-1 text-sm font-semibold text-ink">DAU Secure Call</span>
+        <Logo className="h-10 w-auto" />
+        <span className="h-7 w-px bg-line" />
+        <span className="text-sm font-semibold text-ink">Meetings</span>
       </header>
       <div className="grid flex-1 items-center gap-8 md:grid-cols-[1.4fr_1fr]">
       <div className="relative aspect-video overflow-hidden rounded-3xl bg-stone-900">
@@ -218,13 +210,13 @@ export function PreJoin({ room, isHostLink, secret: initialSecret, testPattern, 
         <button
           type="submit"
           disabled={busy || !name.trim() || !secret}
-          className="w-full rounded-full bg-brand py-3 font-medium text-white hover:bg-brand/90 disabled:opacity-60"
+          className="w-full rounded-sm bg-brand py-3 font-semibold text-on-brand hover:opacity-90 disabled:opacity-60"
         >
           {busy ? "Joining…" : isHostLink ? "Start meeting" : "Join now"}
         </button>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <p className="flex items-center gap-1.5 text-xs text-muted">
-          <Lock size={12} /> End-to-end encrypted. The key never leaves your browser.
+          <Lock size={12} /> End-to-end encrypted.
         </p>
       </form>
       </div>

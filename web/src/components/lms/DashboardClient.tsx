@@ -13,9 +13,7 @@ import {
   Loader2,
   Plus,
   Radio,
-  Shield,
   Users,
-  Video,
   X,
 } from "lucide-react";
 import type { UserRole } from "@/lib/auth/session";
@@ -70,7 +68,7 @@ type ProfessorOption = {
 };
 
 const BANNER_COLORS = [
-  "#d97724",
+  "#dc5050",
   "#1a73e8",
   "#137333",
   "#9334e6",
@@ -206,15 +204,15 @@ export function DashboardClient({
       {/* Top Hero / Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-ink">
+          <h1 className="erp-title text-2xl font-bold text-ink">
             Welcome back, {user.fullName}
           </h1>
           <p className="mt-1 text-sm text-muted">
             {isAdmin
-              ? "Institute Classroom Overview — create courses, assign professors, and enroll students."
+              ? "All courses in the institute."
               : user.role === "faculty"
-                ? "Your teaching classrooms, classwork, grading, and live E2EE lectures."
-                : "Your registered classes, upcoming assignments, and live sessions."}
+                ? "Courses you teach."
+                : "Your registered courses."}
           </p>
         </div>
 
@@ -244,25 +242,6 @@ export function DashboardClient({
               <span>Create Class</span>
             </button>
           )}
-
-          {isAdmin && (
-            <Link
-              href="/admin/courses"
-              className="inline-flex md:hidden items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:border-brand"
-            >
-              <Shield className="h-4 w-4 text-brand" />
-              <span>Manage Courses &amp; Rosters</span>
-            </Link>
-          )}
-
-          {/* The header has these two links on wider screens; phones only see them here. */}
-          <Link
-            href="/"
-            className="inline-flex md:hidden items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:border-brand"
-          >
-            <Video className="h-4 w-4 text-brand" />
-            <span>Ad-Hoc E2EE Call</span>
-          </Link>
         </div>
       </div>
 
@@ -286,7 +265,7 @@ export function DashboardClient({
                 className="flex flex-col justify-between rounded-xl border border-line bg-tile/60 p-3 transition-colors hover:border-brand"
               >
                 <div>
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-brand">
+                  <span className="text-[11px] font-semibold text-brand">
                     {item.courseCode}
                   </span>
                   <div className="mt-0.5 text-sm font-medium text-ink">{item.title}</div>
@@ -608,7 +587,7 @@ function CourseSection({
 }) {
   return (
     <section className="space-y-3">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-muted">{title}</h2>
+      <h2 className="text-sm font-semiboldr text-muted">{title}</h2>
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {courses.map((c) => (
           <div
@@ -618,15 +597,15 @@ function CourseSection({
             <Link
               href={`/courses/${c.id}`}
               className="block p-5 text-white"
-              style={{ backgroundColor: c.bannerColor || "#d97724" }}
+              style={{ backgroundColor: c.bannerColor || "#dc5050" }}
             >
-              <div className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider opacity-90">
+              <div className="flex items-center justify-between gap-2 text-xs font-semiboldr opacity-90">
                 <span>
                   {c.code} {c.section ? `· ${c.section}` : ""}
                 </span>
                 <div className="flex items-center gap-1.5">
                   {c.isLive && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                    <span className="inline-flex items-center gap-1 rounded-sm bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
                       <Radio className="h-2.5 w-2.5 animate-pulse" />
                       LIVE
                     </span>

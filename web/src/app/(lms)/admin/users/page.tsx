@@ -21,7 +21,7 @@ export default async function AdminUsersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-ink">Student &amp; Staff Directory</h1>
+        <h1 className="erp-title text-2xl font-bold text-ink">Users</h1>
         <p className="mt-1 text-sm text-muted">
           Search, create, or bulk-import students and faculty via CSV.
         </p>

@@ -65,11 +65,11 @@ export function NotificationBell() {
         onClick={toggle}
         aria-label={unread ? `Notifications (${unread} unread)` : "Notifications"}
         title="Notifications"
-        className="relative grid size-9 place-items-center rounded-xl border border-line bg-tile text-muted transition-colors hover:border-brand hover:text-ink"
+        className="relative grid size-9 place-items-center rounded-xl text-nav-ink/90 transition-colors hover:bg-white/10 hover:text-nav-ink"
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-brand px-1 text-[10px] font-semibold leading-4 text-on-brand">
+          <span className="absolute -right-1 -top-1 min-w-4 rounded-sm bg-brand px-1 text-[10px] font-semibold leading-4 text-on-brand">
             {unread > 9 ? "9+" : unread}
           </span>
         )}

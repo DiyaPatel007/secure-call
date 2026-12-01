@@ -39,7 +39,7 @@ export function BrandingStudio({ initial }: { initial: BrandingSettings }) {
       const data = await res.json();
       if (res.ok && data.settings) {
         setSettings(data.settings);
-        setMessage("Logo uploaded and OKLCH Light/Dark palettes extracted!");
+        setMessage("Logo uploaded. Colours updated.");
       } else {
         setMessage(data.error ?? "Upload failed");
       }

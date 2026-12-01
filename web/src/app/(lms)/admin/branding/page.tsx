@@ -16,7 +16,7 @@ export default async function AdminBrandingPage() {
     shortName: row?.shortName ?? "DAU",
     platformTitle: row?.platformTitle ?? "DAU LMS",
     tagline: row?.tagline ?? "formerly DA-IICT",
-    primaryHex: row?.primaryHex ?? "#d97724",
+    primaryHex: row?.primaryHex ?? "#dc5050",
     accentHex: row?.accentHex ?? "#2563eb",
     logoUrl: row?.logoUrl ?? null,
     extractedSwatches: row?.extractedSwatches ?? [],
@@ -27,7 +27,7 @@ export default async function AdminBrandingPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-ink">White-Label Branding</h1>
+        <h1 className="erp-title text-2xl font-bold text-ink">Branding</h1>
         <p className="mt-1 text-sm text-muted">
           Upload your institute logo to automatically extract OKLCH Light &amp; Dark palettes.
         </p>

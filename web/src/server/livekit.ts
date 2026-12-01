@@ -75,13 +75,15 @@ export interface MeetingMeta {
   waitingRoom: boolean;
   /** Whether participants (not only the host) may share their screen. */
   everyoneCanShare: boolean;
+  /** True while the host records: every participant sees a "Recording" banner. */
+  recording: boolean;
 }
 
 /** Defaults per meeting type; the host can change them later. */
 export function defaultsFor(kind: MeetingKind, title: string): MeetingMeta {
   return kind === "lecture"
-    ? { title, kind, waitingRoom: true, everyoneCanShare: false }
-    : { title, kind, waitingRoom: false, everyoneCanShare: true };
+    ? { title, kind, waitingRoom: true, everyoneCanShare: false, recording: false }
+    : { title, kind, waitingRoom: false, everyoneCanShare: true, recording: false };
 }
 
 export function parseMeta(raw: string | undefined): MeetingMeta {
@@ -93,6 +95,7 @@ export function parseMeta(raw: string | undefined): MeetingMeta {
       kind,
       waitingRoom: m.waitingRoom !== false,
       everyoneCanShare: m.everyoneCanShare === true,
+      recording: m.recording === true,
     };
   } catch {
     return defaultsFor("lecture", "Meeting");

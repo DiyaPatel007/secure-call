@@ -156,6 +156,7 @@ secure-call/
 
 | Document | Audience | Description |
 | --- | --- | --- |
+| **[Recording Meetings & Lectures](docs/recordings.md)** | Everyone | How recording works with E2EE, who can watch, local vs. S3 cloud storage settings |
 | **[Admin Quick-Access Manual](docs/ADMIN_MANUAL.md)** | Site Administrators & IT | Step-by-step guide to controlling users, courses, branding, academics, and security logs |
 | **[System Architecture](docs/architecture.md)** | Engineers & Security Auditors | Deep dive into `RTCRtpScriptTransform`, frame format, PBKDF2/HKDF, Chrome timing pitfall, and threat model |
 | **[LMS & White-Label Guide](docs/lms.md)** | Engineers & Product Owners | Database schema, OKLCH palette extraction, RBAC, and LiveKit auto-attendance |

@@ -76,8 +76,19 @@ services:
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@dau.ac.in}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       UPLOAD_DIR: /app/data/uploads
+      # Recordings: local disk (the lms_storage volume) until the college provides cloud storage;
+      # then set STORAGE_DRIVER=s3 and the S3_* values in .env. No code changes needed.
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      STORAGE_DIR: /app/data/storage
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      RECORDING_MAX_MB: ${RECORDING_MAX_MB:-4096}
     volumes:
-      - lms_storage:/app/data/uploads # uploaded logos and course files
+      - lms_storage:/app/data # uploaded logos, course files and recordings
 
 volumes:
   caddy_data:

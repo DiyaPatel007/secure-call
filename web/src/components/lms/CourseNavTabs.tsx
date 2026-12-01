@@ -28,6 +28,7 @@ export function CourseNavTabs({
       label: isLive ? "Live & Attendance ●" : "Live & Attendance",
       exact: false,
     },
+    { href: `/courses/${courseId}/recordings`, label: "Recordings", exact: false },
   ];
 
   return (

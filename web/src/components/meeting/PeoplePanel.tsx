@@ -52,7 +52,7 @@ export function PeoplePanel({ people, waiting, amHost, waitingRoomOn, everyoneCa
                 <Hand size={14} /> Lower all hands
               </SmallButton>
             )}
-            <label className="flex items-center gap-2 rounded-full border border-line px-3 py-1 text-xs">
+            <label className="flex items-center gap-2 rounded-sm border border-line px-3 py-1 text-xs">
               <input
                 type="checkbox"
                 checked={waitingRoomOn}
@@ -61,7 +61,7 @@ export function PeoplePanel({ people, waiting, amHost, waitingRoomOn, everyoneCa
               />
               Waiting room
             </label>
-            <label className="flex items-center gap-2 rounded-full border border-line px-3 py-1 text-xs">
+            <label className="flex items-center gap-2 rounded-sm border border-line px-3 py-1 text-xs">
               <input
                 type="checkbox"
                 checked={everyoneCanShare}
@@ -79,10 +79,10 @@ export function PeoplePanel({ people, waiting, amHost, waitingRoomOn, everyoneCa
           <Section title={`Waiting to join (${waiting.length})`} action={waiting.length > 1 ? { label: "Admit all", onClick: () => onModerate("admitAll") } : undefined}>
             {waiting.filter(match).map((p) => (
               <Row key={p.identity} p={p}>
-                <button onClick={() => onModerate("deny", { identity: p.identity })} className="rounded-full px-3 py-1 text-xs text-muted hover:bg-tile">
+                <button onClick={() => onModerate("deny", { identity: p.identity })} className="rounded-sm px-3 py-1 text-xs text-muted hover:bg-tile">
                   Deny
                 </button>
-                <button onClick={() => onModerate("admit", { identity: p.identity })} className="rounded-full bg-brand px-3 py-1 text-xs font-medium text-white hover:bg-brand/90">
+                <button onClick={() => onModerate("admit", { identity: p.identity })} className="rounded-sm bg-brand px-3 py-1 text-xs font-medium text-white hover:bg-brand/90">
                   Admit
                 </button>
               </Row>
@@ -95,7 +95,7 @@ export function PeoplePanel({ people, waiting, amHost, waitingRoomOn, everyoneCa
             {hands.filter(match).map((p, i) => (
               <Row key={p.identity} p={p} prefix={`${i + 1}.`}>
                 {amHost && (
-                  <button onClick={() => onModerate("lowerHand", { identity: p.identity })} className="rounded-full px-3 py-1 text-xs text-amber-300 light:text-amber-700 hover:bg-brand-soft">
+                  <button onClick={() => onModerate("lowerHand", { identity: p.identity })} className="rounded-sm px-3 py-1 text-xs text-amber-300 light:text-amber-700 hover:bg-brand-soft">
                     Lower
                   </button>
                 )}
@@ -129,7 +129,7 @@ function Section({ title, action, children }: { title: string; action?: { label:
   return (
     <section>
       <div className="flex items-center justify-between px-2 pb-1">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</h3>
+        <h3 className="text-xs font-semibold text-muted">{title}</h3>
         {action && (
           <button onClick={action.onClick} className="text-xs font-medium text-brand hover:underline">
             {action.label}
@@ -163,7 +163,7 @@ function Row({ p, prefix, children }: { p: Participant; prefix?: string; childre
 
 function SmallButton({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs hover:bg-tile">
+    <button onClick={onClick} className="flex items-center gap-1.5 rounded-sm border border-line px-3 py-1 text-xs hover:bg-tile">
       {children}
     </button>
   );
@@ -179,7 +179,7 @@ function RemoveButton({ name, onConfirm }: { name: string; onConfirm: () => void
   }, [asking]);
   if (asking) {
     return (
-      <button onClick={onConfirm} className="rounded-full bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700">
+      <button onClick={onConfirm} className="rounded-sm bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700">
         Remove?
       </button>
     );

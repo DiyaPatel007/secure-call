@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -48,7 +48,7 @@ function subscribeToSystemTheme(onChange: () => void) {
 
 export function ThemeProvider({
   children,
-  defaultTheme = "system",
+  defaultTheme = "light", // like the college ERP
 }: {
   children: React.ReactNode;
   defaultTheme?: ThemeMode;
@@ -99,43 +99,26 @@ export function useTheme() {
   return useContext(ThemeContext);
 }
 
-export function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
-  const options: Array<{ value: ThemeMode; label: string; icon: typeof Sun }> = [
-    { value: "light", label: "Light", icon: Sun },
-    { value: "dark", label: "Dark", icon: Moon },
-    { value: "system", label: "System", icon: Monitor },
-  ];
-
+// One icon button: a moon in light mode (switch to dark), a sun in dark mode (switch to light).
+// "onDark" styles it for the charcoal header bar.
+export function ThemeToggle({ onDark = false }: { onDark?: boolean }) {
+  const { resolvedTheme, setTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
+  const label = isDark ? "Switch to light mode" : "Switch to dark mode";
+  const Icon = isDark ? Sun : Moon;
   return (
-    <div
-      role="radiogroup"
-      aria-label="Theme"
-      className="inline-flex items-center gap-0.5 rounded-lg border border-line bg-tile p-0.5"
+    <button
+      type="button"
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      aria-label={label}
+      title={label}
+      className={`grid size-9 place-items-center rounded-sm transition-colors ${
+        onDark
+          ? "text-nav-ink/90 hover:bg-white/10 hover:text-nav-ink"
+          : "border border-line bg-surface text-ink hover:border-brand hover:text-brand-ink"
+      }`}
     >
-      {options.map(({ value, label, icon: Icon }) => {
-        const active = theme === value;
-        return (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            aria-label={label}
-            title={label}
-            onClick={() => setTheme(value)}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-              active
-                ? "bg-brand text-on-brand shadow-xs"
-                : "text-muted hover:text-ink"
-            }`}
-          >
-            <Icon className="h-3.5 w-3.5" />
-            {/* Icons only on phones; the label is still read out and shown as a tooltip. */}
-            <span className="hidden sm:inline">{label}</span>
-          </button>
-        );
-      })}
-    </div>
+      <Icon className="h-4 w-4" />
+    </button>
   );
 }

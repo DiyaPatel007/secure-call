@@ -65,7 +65,7 @@ type RosterEntry = {
 };
 
 const BANNER_COLORS = [
-  "#d97724",
+  "#dc5050",
   "#1a73e8",
   "#137333",
   "#9334e6",
@@ -125,7 +125,7 @@ export function CoursesAdminManager({
   const [editCode, setEditCode] = useState("");
   const [editSection, setEditSection] = useState("");
   const [editDesc, setEditDesc] = useState("");
-  const [editColor, setEditColor] = useState("#d97724");
+  const [editColor, setEditColor] = useState("#dc5050");
 
   const facultyCandidates = useMemo(
     () =>
@@ -176,7 +176,7 @@ export function CoursesAdminManager({
     setEditCode(course.code);
     setEditSection(course.section ?? "");
     setEditDesc(course.description ?? "");
-    setEditColor(course.bannerColor || "#d97724");
+    setEditColor(course.bannerColor || "#dc5050");
     setErrorMsg(null);
     await loadRoster(course.id);
   }
@@ -475,9 +475,9 @@ export function CoursesAdminManager({
             >
               <div
                 className="relative p-4 text-white"
-                style={{ backgroundColor: c.bannerColor || "#d97724" }}
+                style={{ backgroundColor: c.bannerColor || "#dc5050" }}
               >
-                <div className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider opacity-90">
+                <div className="flex items-center justify-between gap-2 text-xs font-semiboldr opacity-90">
                   <span>
                     {c.code} {c.section ? `· ${c.section}` : ""}
                   </span>
@@ -612,7 +612,7 @@ export function CoursesAdminManager({
                     <option value="">None</option>
                     {departments.map((d) => (
                       <option key={d.id} value={d.id}>
-                        {d.code} — {d.name}
+                        {d.code}: {d.name}
                       </option>
                     ))}
                   </select>
@@ -768,7 +768,7 @@ export function CoursesAdminManager({
           <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-line bg-surface shadow-2xl">
             <div
               className="flex items-center justify-between p-5 text-white"
-              style={{ backgroundColor: activeCourse.bannerColor || "#d97724" }}
+              style={{ backgroundColor: activeCourse.bannerColor || "#dc5050" }}
             >
               <div>
                 <div className="text-xs font-semibold uppercase opacity-90">
@@ -822,7 +822,7 @@ export function CoursesAdminManager({
               ) : modalTab === "professors" ? (
                 <div className="space-y-5">
                   <div>
-                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">
+                    <h3 className="mb-2 text-xs font-semiboldr text-muted">
                       Assigned Teaching Staff
                     </h3>
                     {rosterProfessors.length === 0 ? (
@@ -862,7 +862,7 @@ export function CoursesAdminManager({
 
                   <div className="space-y-3 rounded-xl border border-line bg-tile/50 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                      <h3 className="text-xs font-semiboldr text-muted">
                         Add Professor / Co-Instructor / TA
                       </h3>
                       <select
@@ -923,7 +923,7 @@ export function CoursesAdminManager({
               ) : modalTab === "students" ? (
                 <div className="space-y-5">
                   <div>
-                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">
+                    <h3 className="mb-2 text-xs font-semiboldr text-muted">
                       Enrolled Students ({rosterStudents.length})
                     </h3>
                     {rosterStudents.length === 0 ? (
@@ -962,7 +962,7 @@ export function CoursesAdminManager({
                   {/* Directory search & add */}
                   <div className="space-y-2 rounded-xl border border-line bg-tile/50 p-4">
                     <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                      <h3 className="text-xs font-semiboldr text-muted">
                         Add Students from Directory
                       </h3>
                       {availableStudents.length > 0 && (
@@ -1039,7 +1039,7 @@ export function CoursesAdminManager({
                       onSubmit={handleBulkEnroll}
                       className="space-y-2 rounded-xl border border-line bg-tile/50 p-4"
                     >
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                      <h3 className="text-xs font-semiboldr text-muted">
                         Bulk Add by Email or Roll No
                       </h3>
                       <textarea
@@ -1059,7 +1059,7 @@ export function CoursesAdminManager({
                     </form>
 
                     <div className="space-y-2 rounded-xl border border-line bg-tile/50 p-4">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                      <h3 className="text-xs font-semiboldr text-muted">
                         Enroll Entire Cohort
                       </h3>
                       <select

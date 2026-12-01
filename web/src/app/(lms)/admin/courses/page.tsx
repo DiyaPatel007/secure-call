@@ -101,7 +101,7 @@ export default async function AdminCoursesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-ink">Courses &amp; Enrollment Console</h1>
+        <h1 className="erp-title text-2xl font-bold text-ink">Courses</h1>
         <p className="mt-1 text-sm text-muted">
           Create courses, assign professors, and enroll students individually, in bulk, or by cohort.
         </p>

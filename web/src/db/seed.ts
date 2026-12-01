@@ -19,7 +19,7 @@ export async function seedDatabase() {
       shortName: "DAU",
       platformTitle: "DAU LMS",
       tagline: "formerly DA-IICT",
-      primaryHex: "#d97724",
+      primaryHex: "#dc5050",
       accentHex: "#2563eb",
       lightTokens: DEFAULT_PALETTES.lightTokens,
       darkTokens: DEFAULT_PALETTES.darkTokens,

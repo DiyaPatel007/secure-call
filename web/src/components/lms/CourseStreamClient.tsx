@@ -228,7 +228,7 @@ export function CourseStreamClient({
         {canManage && code && (
           <div className="rounded-2xl border border-line bg-surface p-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+              <span className="text-xs font-semiboldr text-muted">
                 Class Code
               </span>
               <button
@@ -258,12 +258,12 @@ export function CourseStreamClient({
         {/* Live E2EE Class Box */}
         <div className="rounded-2xl border border-line bg-surface p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+            <span className="flex items-center gap-1.5 text-xs font-semiboldr text-muted">
               <Video className="h-3.5 w-3.5 text-brand" />
-              Live E2EE Class
+              Live class
             </span>
             {liveSession && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-red-600/15 px-2 py-0.5 text-[10px] font-bold text-red-500">
+              <span className="inline-flex items-center gap-1 rounded-sm bg-red-600/15 px-2 py-0.5 text-[10px] font-bold text-red-500">
                 <Radio className="h-2.5 w-2.5 animate-pulse" />
                 LIVE
               </span>
@@ -294,7 +294,7 @@ export function CourseStreamClient({
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 py-2.5 text-xs font-semibold text-on-brand hover:opacity-90 disabled:opacity-50"
               >
                 {liveBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Video className="h-4 w-4" />}
-                <span>Start Live E2EE Class</span>
+                <span>Start live class</span>
               </button>
             )
           ) : liveSession ? (
@@ -316,12 +316,12 @@ export function CourseStreamClient({
 
         {/* Upcoming Deadlines */}
         <div className="rounded-2xl border border-line bg-surface p-4">
-          <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+          <h3 className="flex items-center gap-1.5 text-xs font-semiboldr text-muted">
             <CalendarClock className="h-3.5 w-3.5 text-brand" />
             <span>Upcoming</span>
           </h3>
           {upcomingAssignments.length === 0 ? (
-            <p className="mt-2 text-xs text-muted">Woohoo, no work due soon!</p>
+            <p className="mt-2 text-xs text-muted">No upcoming work.</p>
           ) : (
             <div className="mt-3 space-y-2">
               {upcomingAssignments.map((a) => (
@@ -531,7 +531,7 @@ export function CourseStreamClient({
                         setCommentText((prev) => ({ ...prev, [p.id]: e.target.value }))
                       }
                       placeholder="Add class comment..."
-                      className="flex-1 rounded-full border border-line bg-tile px-3.5 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
+                      className="flex-1 rounded-sm border border-line bg-tile px-3.5 py-1.5 text-xs text-ink focus:border-brand focus:outline-none"
                     />
                     <button
                       type="submit"

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Image from "next/image";
+import { Logo } from "@/components/Logo";
 import { Track, type Participant } from "livekit-client";
 import { ChevronLeft, ChevronRight, Lock, Volume2, WifiOff, X } from "lucide-react";
 import type { useMeeting } from "@/hooks/useMeeting";
+import type { useRecorder } from "@/hooks/useRecorder";
 import { useMainThreadMonitor } from "@/hooks/useMainThreadMonitor";
 import { displayName, handRaisedAt, hasCamera, isHost, isPresenting, isWaiting } from "@/lib/participants";
 import { Tile } from "./Tile";
@@ -18,6 +19,7 @@ type Meeting = ReturnType<typeof useMeeting>;
 
 interface Props {
   cls: Meeting;
+  recorder: ReturnType<typeof useRecorder>;
   roomCode: string;
   inviteLink: string;
   hostLink?: string;
@@ -49,7 +51,7 @@ function gridClass(n: number): string {
   return "grid-cols-4";
 }
 
-export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: Props) {
+export function CallView({ cls, recorder, roomCode, inviteLink, hostLink, testPattern }: Props) {
   const room = cls.room!;
   const [panel, setPanel] = useState<PanelName>(null);
   const [page, setPage] = useState(0);
@@ -117,30 +119,43 @@ export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: P
     <div className="flex h-dvh flex-col overflow-hidden">
       {/* top bar */}
       <header className="flex items-center gap-3 px-4 pt-3 text-sm">
-        <span className="shrink-0 rounded-lg bg-white/95 px-2 py-1 shadow-sm">
-          <Image
-            src="/dau.png"
-            alt="DAU"
-            width={1115}
-            height={855}
-            unoptimized
-            className="h-6 w-auto"
-          />
-        </span>
+        <Logo className="h-7 w-auto shrink-0" />
+        <span className="h-6 w-px shrink-0 bg-line" />
         <span className="truncate font-medium">{cls.title}</span>
         <span className="hidden text-muted sm:inline">{clock}</span>
         <span className="hidden font-mono text-muted md:inline">{roomCode}</span>
+        {cls.recordingOn && (
+          <span
+            className="ml-auto flex shrink-0 items-center gap-1.5 rounded-sm bg-brand px-2.5 py-1 text-xs font-semibold text-on-brand"
+            title="This meeting is being recorded"
+          >
+            <span className="size-1.5 rounded-full bg-white" />
+            Recording{recorder.phase === "recording" ? ` ${formatElapsed(recorder.elapsed)}` : ""}
+          </span>
+        )}
         <button
           onClick={() => setPanel("info")}
-          className={`ml-auto flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${encrypted ? "border-emerald-800/50 light:border-emerald-300 bg-emerald-950/60 light:bg-emerald-50 text-emerald-300 light:text-emerald-700" : "border-amber-800/50 light:border-amber-300 bg-amber-950/60 light:bg-amber-50 text-amber-300 light:text-amber-700"}`}
+          className={`${cls.recordingOn ? "" : "ml-auto "}flex shrink-0 items-center gap-1.5 text-xs font-medium hover:underline ${encrypted ? "text-muted" : "text-brand-ink"}`}
           title="Encryption details"
         >
-          <Lock size={13} /> {encrypted ? "End-to-end encrypted" : cls.mode === "eavesdropper" ? "Eavesdropper demo (no key)" : `Not encrypted (${cls.mode})`}
+          <Lock size={13} /> {encrypted ? "Encrypted" : cls.mode === "eavesdropper" ? "No key (demo)" : "Not encrypted"}
         </button>
       </header>
 
       {/* banners */}
       <div className="space-y-2 px-4 pt-2 empty:hidden">
+        {cls.recordingOn && !cls.isHostUser && (
+          <Banner tone="red">This meeting is being recorded.</Banner>
+        )}
+        {recorder.error && (
+          <Banner tone="amber">
+            {recorder.error}
+            <button onClick={recorder.clearError} className="ml-auto text-xs font-medium hover:underline">Dismiss</button>
+          </Banner>
+        )}
+        {recorder.phase === "recording" && recorder.pending > 2 && (
+          <Banner tone="amber">Recording upload is delayed. Check your connection and keep this tab open.</Banner>
+        )}
         {cls.status === "reconnecting" && (
           <Banner tone="amber">
             <WifiOff size={16} /> Connection lost. Reconnecting…
@@ -148,9 +163,9 @@ export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: P
         )}
         {cls.audioBlocked && (
           <Banner tone="blue">
-            <Volume2 size={16} /> Your browser blocked sound.
-            <button onClick={cls.startAudio} className="ml-2 rounded-full bg-brand px-3 py-0.5 text-white">
-              Allow sound
+            <Volume2 size={16} /> Sound is off in this browser.
+            <button onClick={cls.startAudio} className="ml-auto rounded-sm bg-brand px-3 py-1 text-xs font-semibold text-on-brand">
+              Turn on sound
             </button>
           </Banner>
         )}
@@ -165,7 +180,7 @@ export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: P
         {cls.isHostUser && waiting.length > 0 && panel !== "people" && (
           <Banner tone="blue">
             {waiting.length === 1 ? `${displayName(waiting[0])} wants to join.` : `${waiting.length} people want to join.`}
-            <button onClick={() => setPanel("people")} className="ml-2 rounded-full bg-brand px-3 py-0.5 text-white">
+            <button onClick={() => setPanel("people")} className="ml-auto rounded-sm bg-brand px-3 py-1 text-xs font-semibold text-on-brand">
               View
             </button>
           </Banner>
@@ -278,16 +293,34 @@ export function CallView({ cls, roomCode, inviteLink, hostLink, testPattern }: P
         onPanel={setPanel}
         onLeave={cls.leave}
         onEnd={() => cls.moderate("end")}
+        recording={recorder.phase !== "idle"}
+        onRecord={() => {
+          if (recorder.phase === "recording") void recorder.stop();
+          else if (
+            recorder.phase === "idle" &&
+            window.confirm("Start recording? Everyone in the meeting will see that it is being recorded. Keep this tab open while recording.")
+          )
+            void recorder.start();
+        }}
       />
     </div>
   );
 }
 
+function formatElapsed(total: number): string {
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
 function Banner({ tone, children }: { tone: "amber" | "blue" | "red"; children: React.ReactNode }) {
-  const cls = {
-    amber: "border border-amber-800/50 light:border-amber-300 bg-amber-950/60 light:bg-amber-50 text-amber-200 light:text-amber-900",
-    blue: "border border-amber-800/50 light:border-amber-300 bg-brand-soft text-amber-200 light:text-amber-900",
-    red: "border border-red-800/50 light:border-red-300 bg-red-950/60 light:bg-red-50 text-red-200 light:text-red-800",
-  }[tone];
-  return <div className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm ${cls}`}>{children}</div>;
+  const bar = { amber: "border-l-amber-500", blue: "border-l-accent", red: "border-l-brand" }[tone];
+  return (
+    <div role="status" className={`flex items-center gap-2 rounded-sm border border-line border-l-4 ${bar} bg-surface px-4 py-2 text-sm text-ink shadow-sm`}>
+      {children}
+    </div>
+  );
 }

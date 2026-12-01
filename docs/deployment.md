@@ -73,6 +73,12 @@ Edit `infra/.env`:
 - **Let's Encrypt (Default):** Ensure ports `80` and `443` are reachable from the internet; Caddy obtains and renews certificates automatically.
 - **College-Provided Certificates:** Place `fullchain.pem` and `privkey.pem` in `infra/certs/` and uncomment `tls /certs/fullchain.pem /certs/privkey.pem` in `infra/Caddyfile`.
 
+### 5. Recording Storage
+Recordings are saved on this server (the `lms_storage` Docker volume) by default. When the college provides cloud storage, set `STORAGE_DRIVER=s3` and the `S3_*` values in `infra/.env` (AWS S3, MinIO, Cloudflare R2, Wasabi or any S3-compatible service) and restart: no code changes. Size limit per recording: `RECORDING_MAX_MB`. Plan about 0.7 GB of storage per recorded hour. Details: [recordings.md](recordings.md).
+
+### 6. Campus Photo on the Login Page
+Put the college campus photo at `web/public/login-bg.jpg` before building (the login page matches the ERP login; without the photo it shows a charcoal-to-red gradient).
+
 ---
 
 ## 4. Start, Monitor & Update

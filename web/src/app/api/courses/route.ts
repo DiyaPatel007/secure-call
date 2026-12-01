@@ -183,7 +183,7 @@ export async function POST(req: Request) {
       title: data.title,
       section: data.section || null,
       description: data.description || null,
-      bannerColor: data.bannerColor || "#d97724",
+      bannerColor: data.bannerColor || "#dc5050",
       departmentId: data.departmentId || null,
       termId: data.termId || null,
       joinCode: generateJoinCode(),

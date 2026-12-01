@@ -1,4 +1,5 @@
 import {
+  bigint,
   boolean,
   integer,
   jsonb,
@@ -72,7 +73,7 @@ export const instituteSettings = pgTable("institute_settings", {
   darkLogoUrl: text("dark_logo_url"),
   faviconUrl: text("favicon_url"),
   extractedSwatches: jsonb("extracted_swatches").$type<ExtractedSwatch[]>().default([]),
-  primaryHex: text("primary_hex").notNull().default("#d97724"),
+  primaryHex: text("primary_hex").notNull().default("#dc5050"),
   accentHex: text("accent_hex").notNull().default("#2563eb"),
   lightTokens: jsonb("light_tokens").$type<ThemeTokens>().notNull(),
   darkTokens: jsonb("dark_tokens").$type<ThemeTokens>().notNull(),
@@ -213,7 +214,7 @@ export const courses = pgTable("courses", {
   section: text("section"),
   description: text("description"),
   joinCode: text("join_code").unique(),
-  bannerColor: text("banner_color").notNull().default("#d97724"),
+  bannerColor: text("banner_color").notNull().default("#dc5050"),
   isArchived: boolean("is_archived").notNull().default(false),
   isPublished: boolean("is_published").notNull().default(true),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -495,4 +496,29 @@ export const notifications = pgTable("notifications", {
   href: text("href"),
   readAt: timestamp("read_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Meeting and lecture recordings. The host's browser records (the server cannot: media is
+// end-to-end encrypted) and uploads pieces while recording; the server then joins them into
+// one file. Files live in object storage (lib/storage), only their location is stored here.
+export const recordings = pgTable("recordings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  roomCode: text("room_code").notNull(),
+  title: text("title").notNull(),
+  kind: text("kind").notNull().default("meeting"), // "meeting" | "lecture"
+  // Set for course live classes: then enrolled course members may watch it.
+  courseId: uuid("course_id").references(() => courses.id, { onDelete: "cascade" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  // recording -> processing -> ready | failed
+  status: text("status").notNull().default("recording"),
+  mimeType: text("mime_type").notNull().default("video/webm"),
+  storageKey: text("storage_key"), // the final file, once ready
+  chunkCount: integer("chunk_count").notNull().default(0),
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull().default(0),
+  durationSeconds: integer("duration_seconds"),
+  error: text("error"),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  // Last uploaded piece: a recording silent for a while (host browser closed) is finished automatically.
+  lastChunkAt: timestamp("last_chunk_at", { withTimezone: true }),
 });

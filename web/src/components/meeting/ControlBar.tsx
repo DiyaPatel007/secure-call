@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import {
   Activity,
+  Circle,
   Hand,
   Info,
   MessageSquare,
@@ -10,6 +11,7 @@ import {
   MicOff,
   MonitorUp,
   Phone,
+  Square,
   Users,
   Video,
   VideoOff,
@@ -35,6 +37,8 @@ interface Props {
   onPanel: (p: PanelName) => void;
   onLeave: () => void;
   onEnd: () => void;
+  recording: boolean;
+  onRecord: () => void;
 }
 
 function RoundButton({
@@ -65,7 +69,7 @@ function RoundButton({
     <button onClick={onClick} aria-label={label} title={label} className={`relative grid size-12 shrink-0 place-items-center rounded-full transition ${cls}`}>
       {children}
       {badge !== undefined && badge !== 0 && (
-        <span className="absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-brand px-1 text-[11px] font-semibold leading-5 text-white">{badge}</span>
+        <span className="absolute -right-0.5 -top-0.5 min-w-5 rounded-sm bg-brand px-1 text-[11px] font-semibold leading-5 text-white">{badge}</span>
       )}
     </button>
   );
@@ -98,6 +102,11 @@ export function ControlBar(p: Props) {
         <RoundButton label={p.handUp ? "Lower hand" : "Raise hand"} highlight={p.handUp} onClick={p.onHand}>
           <Hand size={20} />
         </RoundButton>
+        {p.isHost && (
+          <RoundButton label={p.recording ? "Stop recording" : "Start recording"} highlight={p.recording} onClick={p.onRecord}>
+            {p.recording ? <Square size={18} className="fill-current" /> : <Circle size={20} className="fill-red-500 text-red-500" />}
+          </RoundButton>
+        )}
         </div>
 
         <div className="relative shrink-0">
@@ -161,12 +170,12 @@ function PanelButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`relative flex h-11 items-center gap-1 rounded-full px-2.5 transition ${active ? "bg-brand-soft text-amber-300 light:text-amber-700" : "text-ink hover:bg-tile"}`}
+      className={`relative flex h-11 items-center gap-1 rounded-sm px-2.5 transition ${active ? "bg-brand-soft text-amber-300 light:text-amber-700" : "text-ink hover:bg-tile"}`}
     >
       {children}
       {count !== undefined && <span className="text-sm font-medium">{count}</span>}
       {badge !== undefined && (
-        <span className="absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-amber-500 px-1 text-[11px] font-semibold leading-5 text-white">{badge}</span>
+        <span className="absolute -right-0.5 -top-0.5 min-w-5 rounded-sm bg-amber-500 px-1 text-[11px] font-semibold leading-5 text-white">{badge}</span>
       )}
     </button>
   );

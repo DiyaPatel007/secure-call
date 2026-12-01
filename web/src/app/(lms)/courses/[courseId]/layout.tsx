@@ -78,16 +78,16 @@ export default async function CourseLayout({
       <div className="space-y-6">
         <div
           className="rounded-2xl p-6 text-white shadow-sm"
-          style={{ backgroundColor: course.bannerColor || "#d97724" }}
+          style={{ backgroundColor: course.bannerColor || "#dc5050" }}
         >
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-90">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semiboldr opacity-90">
                 <span>
                   {course.code} {course.section ? `· ${course.section}` : ""}
                 </span>
                 {isLive && (
-                  <span className="rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold">
+                  <span className="rounded-sm bg-red-600 px-2 py-0.5 text-[10px] font-bold">
                     LIVE CLASS
                   </span>
                 )}
@@ -105,7 +105,7 @@ export default async function CourseLayout({
 
             {canManage && course.joinCode && (
               <div className="rounded-xl bg-black/20 px-3.5 py-2 text-xs">
-                <div className="text-[10px] uppercase tracking-wider opacity-80">
+                <div className="text-[10px]r opacity-80">
                   Class Join Code
                 </div>
                 <code className="font-mono text-base font-bold tracking-widest">

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { PasswordInput } from "./PasswordInput";
 
 const MIN_LENGTH = 10; // keep in sync with MIN_PASSWORD_LENGTH in lib/auth/password.ts
 
@@ -56,7 +57,7 @@ export function ChangePasswordForm({ forced }: { forced: boolean }) {
 
   const field =
     "w-full rounded-lg border border-line bg-tile px-3 py-2.5 text-sm text-ink placeholder:text-muted/60 focus:border-brand focus:outline-none";
-  const label = "mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted";
+  const label = "mb-1.5 block text-xs font-medium text-muted";
 
   return (
     <form onSubmit={submit} className="space-y-4">
@@ -74,16 +75,16 @@ export function ChangePasswordForm({ forced }: { forced: boolean }) {
         <label htmlFor="current" className={label}>
           {forced ? "One-time password" : "Current password"}
         </label>
-        <input id="current" type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={field} />
+        <PasswordInput id="current" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={field} />
       </div>
       <div>
         <label htmlFor="new" className={label}>New password</label>
-        <input id="new" type="password" required minLength={MIN_LENGTH} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={field} />
+        <PasswordInput id="new" required minLength={MIN_LENGTH} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={field} />
         <p className="mt-1 text-xs text-muted">At least {MIN_LENGTH} characters, not containing your name or username.</p>
       </div>
       <div>
         <label htmlFor="confirm" className={label}>Repeat new password</label>
-        <input id="confirm" type="password" required minLength={MIN_LENGTH} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={field} />
+        <PasswordInput id="confirm" required minLength={MIN_LENGTH} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={field} />
       </div>
       <button
         type="submit"

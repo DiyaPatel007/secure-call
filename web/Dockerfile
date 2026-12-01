@@ -27,8 +27,12 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \
-    UPLOAD_DIR=/app/data/uploads
+    UPLOAD_DIR=/app/data/uploads \
+    STORAGE_DIR=/app/data/storage
 WORKDIR /app
+
+# ffmpeg finishes recordings (adds the index players need for seeking; no re-encoding)
+RUN apk add --no-cache ffmpeg
 
 # Database tools + the files they read (schema, seed, drizzle config)
 COPY --from=dbtools /tools/node_modules ./node_modules
@@ -44,7 +48,7 @@ COPY --from=build /app/web/public ./server/public
 
 COPY web/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 755 /usr/local/bin/entrypoint.sh \
- && mkdir -p /app/data/uploads \
+ && mkdir -p /app/data/uploads /app/data/storage \
  && chown -R node:node /app/data
 
 # Run as an unprivileged user, not root

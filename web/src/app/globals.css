@@ -1,38 +1,45 @@
 @import "tailwindcss";
 
-/* Dark is the default theme. "light:" applies a class only when the page is in light mode,
-   e.g. "text-amber-200 light:text-amber-900" (set by ThemeProvider via data-theme). */
+/* Colours follow the college ERP (student.dau.ac.in): white pages, a charcoal menu bar and a
+   coral-red accent. Light is the default; "light:" applies a class only in light mode,
+   e.g. "text-amber-200 light:text-amber-900" (ThemeProvider sets data-theme on <html>). */
 @custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
 
 :root,
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --color-canvas: #12100e;
-  --color-surface: #1c1916;
-  --color-tile: #24201c;
-  --color-line: #302a24;
-  --color-ink: #f5f2ed;
-  --color-muted: #a89f94;
-  --color-brand: #d97724;
-  --color-brand-soft: #2e2116;
-  --color-brand-ink: #f4a261;
-  --color-on-brand: #ffffff;
-  --color-accent: #3b82f6;
-}
-
 :root[data-theme="light"] {
   color-scheme: light;
-  --color-canvas: #faf8f6;
+  --color-canvas: #f5f6f8;
   --color-surface: #ffffff;
-  --color-tile: #f3efeb;
-  --color-line: #e4ddd5;
-  --color-ink: #1e1915;
-  --color-muted: #6c635b;
-  --color-brand: #c26112;
-  --color-brand-soft: #fdf0e4;
-  --color-brand-ink: #8a4108;
+  --color-tile: #eef0f3;
+  --color-line: #dfe2e6;
+  --color-ink: #212529;
+  --color-muted: #5f6670;
+  --color-brand: #dc5050; /*      ERP coral-red: buttons, active menu item */
+  --color-brand-soft: #fdecec;
+  --color-brand-ink: #b3261e; /*  readable red for text on white */
   --color-on-brand: #ffffff;
   --color-accent: #2563eb;
+  --color-nav: #2b2f33; /*        ERP charcoal menu bar */
+  --color-nav-ink: #ffffff;
+  --color-nav-muted: #c5cad0;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: #1b1e22;
+  --color-surface: #24282d;
+  --color-tile: #2d3238;
+  --color-line: #3a4047;
+  --color-ink: #f1f3f5;
+  --color-muted: #a3abb4;
+  --color-brand: #e45f5f;
+  --color-brand-soft: #3a2426;
+  --color-brand-ink: #f59a9a;
+  --color-on-brand: #ffffff;
+  --color-accent: #3b82f6;
+  --color-nav: #15171a;
+  --color-nav-ink: #ffffff;
+  --color-nav-muted: #aab1b9;
 }
 
 @theme {
@@ -47,7 +54,20 @@
   --color-brand-ink: var(--color-brand-ink);
   --color-on-brand: var(--color-on-brand);
   --color-accent: var(--color-accent);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --color-nav: var(--color-nav);
+  --color-nav-ink: var(--color-nav-ink);
+  --color-nav-muted: var(--color-nav-muted);
+  /* Montserrat, as on the ERP: bundled at build time by next/font (see app/layout.tsx) */
+  /* ERP look: nearly square corners. These redefine Tailwind's rounded-* sizes for the whole
+     app, so cards, buttons and inputs all match. rounded-full (avatars, call buttons) is unchanged. */
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 6px;
+  --radius-3xl: 6px;
+  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
 }
 
 html,
@@ -69,4 +89,23 @@ body {
 }
 .speaking {
   animation: speak-pulse 1.2s ease-in-out infinite;
+}
+
+/* Login background like login.dau.ac.in: a campus photo if public/login-bg.jpg exists,
+   otherwise (missing image layer) the charcoal-to-coral gradient underneath shows. */
+.campus-bg {
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0) 55%),
+    url("/login-bg.jpg") center / cover no-repeat,
+    linear-gradient(135deg, #2b2f33 0%, #3a3f45 55%, #dc5050 140%);
+}
+
+/* ERP section heading ("Notices", "New Uploads"): bold title with a short red bar underneath. */
+.erp-title::after {
+  content: "";
+  display: block;
+  width: 3.5rem;
+  height: 3px;
+  margin-top: 0.5rem;
+  background: var(--color-brand);
 }

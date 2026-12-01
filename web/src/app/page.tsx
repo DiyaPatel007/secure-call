@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import Image from "next/image";
+import { Logo } from "@/components/Logo";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Copy, GraduationCap, Keyboard, Lock, Users } from "lucide-react";
+import { Check, Copy, GraduationCap, Keyboard, Users } from "lucide-react";
 import { meetingLink, generateRoomSecret, rememberMeetingSecrets } from "@/crypto/keys";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
 
@@ -107,54 +107,36 @@ export default function Home() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line/70 pb-4">
-        <div className="flex items-center gap-3">
-          <span className="rounded-xl bg-white/95 px-2.5 py-1.5 shadow-sm">
-            <Image
-              src="/dau.png"
-              alt="Dhirubhai Ambani University (formerly DA-IICT)"
-              width={1115}
-              height={855}
-              unoptimized
-              className="h-10 w-auto"
-            />
-          </span>
-          <div className="pl-1">
-            <span className="block text-base font-semibold leading-tight text-ink">DAU Secure Call</span>
-            <span className="block text-xs text-muted">Dhirubhai Ambani University · formerly DA-IICT</span>
-          </div>
-        </div>
-        <nav className="flex items-center gap-2.5">
-          <Link
-            href="/dashboard"
-            className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-brand"
-          >
-            LMS Dashboard
+    <div className="flex min-h-screen flex-col">
+      {/* Same charcoal bar as the LMS and the college ERP */}
+      <header className="bg-nav text-nav-ink">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <Link href="/" className="flex items-center gap-3">
+            <Logo variant="white" className="h-10 w-auto" />
+            <span className="hidden h-8 w-px bg-white/25 sm:block" />
+            <span className="hidden text-sm font-medium text-nav-muted sm:block">Meetings</span>
           </Link>
-
-          {account === null && (
-            <Link
-              href="/login?next=/"
-              className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-on-brand transition-opacity hover:opacity-90"
-            >
-              Sign In
+          <nav className="flex items-center gap-2">
+            <Link href="/dashboard" className="rounded-sm px-3 py-1.5 text-sm font-medium text-nav-ink/90 hover:bg-white/10">
+              Dashboard
             </Link>
-          )}
-          <ThemeToggle />
-        </nav>
+            {account === null && (
+              <Link href="/login?next=/" className="rounded-sm bg-brand px-3 py-1.5 text-sm font-semibold text-on-brand hover:opacity-90">
+                Login
+              </Link>
+            )}
+            <ThemeToggle onDark />
+          </nav>
+        </div>
       </header>
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6 sm:px-6">
 
       <section className="grid flex-1 items-center gap-10 py-10 md:grid-cols-2">
         <div className="space-y-6">
-          <h1 className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
-            Meetings and classes,
-            <br />
-            privately.
-          </h1>
-          <p className="max-w-md text-lg text-muted">
-            Video, audio, screen sharing and chat are end-to-end encrypted in your browser. Not even the server can see
-            or hear what is said.
+          <h1 className="erp-title text-3xl font-bold text-ink">Online Meetings</h1>
+          <p className="max-w-md text-muted">
+            Join a meeting with the link you received, or log in to start one. Audio, video and chat are end-to-end
+            encrypted.
           </p>
 
           {!created && (
@@ -288,10 +270,11 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="flex items-center gap-2 text-sm text-muted">
-        <Lock size={14} /> End-to-end encrypted for DAU · The meeting key lives only in the invite link and in participants&apos; browsers.
+      <footer className="border-t border-line pt-4 text-center text-sm text-muted">
+        © Dhirubhai Ambani University. All rights reserved.
       </footer>
     </main>
+    </div>
   );
 }
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Loader2, LogOut } from "lucide-react";
 import { useMeeting } from "@/hooks/useMeeting";
+import { useRecorder } from "@/hooks/useRecorder";
 import { meetingLink, readMeetingSecrets, type MeetingSecrets } from "@/crypto/keys";
 import type { E2EEMode } from "@/crypto/protocol";
 import { PreJoin, type PreJoinResult } from "./PreJoin";
@@ -18,6 +19,14 @@ export function MeetingRoom({ roomCode }: { roomCode: string }) {
   const [testPattern, setTestPattern] = useState(false);
   const [mode, setMode] = useState<E2EEMode>("aes-gcm");
   const [last, setLast] = useState<PreJoinResult | null>(null);
+  // Lives here, not in CallView, so leaving the meeting doesn't cut off the last uploads.
+  const recorder = useRecorder({
+    room: cls.room,
+    roomCode,
+    title: cls.title,
+    getHostKey: cls.getHostKey,
+    connected: cls.status === "connected" || cls.status === "reconnecting",
+  });
 
   useEffect(() => {
     const s = readMeetingSecrets(roomCode);
@@ -41,7 +50,7 @@ export function MeetingRoom({ roomCode }: { roomCode: string }) {
   const hostLink = cls.isHostUser && secrets.hostKey && secret ? meetingLink(roomCode, secret, secrets.hostKey) : undefined;
 
   if ((cls.status === "connected" || cls.status === "reconnecting") && cls.room) {
-    return <CallView cls={cls} roomCode={roomCode} inviteLink={inviteLink} hostLink={hostLink} testPattern={testPattern} />;
+    return <CallView cls={cls} recorder={recorder} roomCode={roomCode} inviteLink={inviteLink} hostLink={hostLink} testPattern={testPattern} />;
   }
 
   if (cls.status === "waiting") {
@@ -50,7 +59,7 @@ export function MeetingRoom({ roomCode }: { roomCode: string }) {
         <Loader2 size={32} className="animate-spin text-brand" />
         <h1 className="text-2xl font-semibold">Asking to join…</h1>
         <p className="text-muted">You&apos;ll join the meeting when the host lets you in.</p>
-        <button onClick={cls.leave} className="rounded-full border border-line px-5 py-2 text-sm hover:bg-surface">
+        <button onClick={cls.leave} className="rounded-sm border border-line px-5 py-2 text-sm hover:bg-surface">
           Cancel
         </button>
       </Centered>
@@ -62,19 +71,24 @@ export function MeetingRoom({ roomCode }: { roomCode: string }) {
       <Centered>
         <LogOut size={32} className="text-muted" />
         <h1 className="text-2xl font-semibold">{cls.error ?? "You left the meeting."}</h1>
+        {recorder.phase === "stopping" && (
+          <p className="flex items-center gap-2 text-sm text-muted">
+            <Loader2 size={16} className="animate-spin" /> Saving the recording… please keep this page open.
+          </p>
+        )}
         <div className="flex gap-3">
           {/* After "end for everyone" only the host can start it again; a removed person stays out. */}
           {last && cls.endReason === "left" && (
-            <button onClick={() => join(last)} className="rounded-full border border-line px-5 py-2 text-sm hover:bg-surface">
+            <button onClick={() => join(last)} className="rounded-sm border border-line px-5 py-2 text-sm hover:bg-surface">
               Rejoin
             </button>
           )}
           {last && cls.endReason === "meeting-ended" && cls.isHostUser && (
-            <button onClick={() => join(last)} className="rounded-full border border-line px-5 py-2 text-sm hover:bg-surface">
+            <button onClick={() => join(last)} className="rounded-sm border border-line px-5 py-2 text-sm hover:bg-surface">
               Restart meeting
             </button>
           )}
-          <Link href="/" className="rounded-full bg-brand px-5 py-2 text-sm text-white hover:bg-brand/90">
+          <Link href="/" className="rounded-sm bg-brand px-5 py-2 text-sm text-white hover:bg-brand/90">
             Return to home screen
           </Link>
         </div>

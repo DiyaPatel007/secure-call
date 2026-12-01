@@ -13,7 +13,7 @@ export default async function AdminAcademicsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-ink">Academic Structure</h1>
+        <h1 className="erp-title text-2xl font-bold text-ink">Academics</h1>
         <p className="mt-1 text-sm text-muted">
           Manage Departments, Programs, Academic Terms, and Student Cohorts.
         </p>

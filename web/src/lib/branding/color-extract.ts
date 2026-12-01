@@ -186,7 +186,7 @@ export function generateThemePalettes(
   return { lightTokens, darkTokens };
 }
 
-export const DEFAULT_PALETTES = generateThemePalettes("#d97724", "#2563eb");
+export const DEFAULT_PALETTES = generateThemePalettes("#dc5050", "#2563eb");
 
 export async function extractPaletteFromLogo(buffer: Buffer): Promise<{
   swatches: ExtractedSwatch[];
@@ -217,7 +217,7 @@ export async function extractPaletteFromLogo(buffer: Buffer): Promise<{
   if (samples.length === 0) {
     return {
       swatches: [],
-      primaryHex: "#d97724",
+      primaryHex: "#dc5050",
       accentHex: "#2563eb",
     };
   }
@@ -271,7 +271,7 @@ export async function extractPaletteFromLogo(buffer: Buffer): Promise<{
     .slice(0, 5);
 
   const primary = swatches[0];
-  const primaryHex = primary?.hex ?? "#d97724";
+  const primaryHex = primary?.hex ?? "#dc5050";
   const accentSwatch = swatches.find(
     (s) => hueDistance(s.oklch.h, primary.oklch.h) > 25,
   );

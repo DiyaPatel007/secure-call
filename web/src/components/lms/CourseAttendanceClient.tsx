@@ -246,10 +246,10 @@ export function CourseAttendanceClient({
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
               <Video className="h-4 w-4 text-brand" />
-              <span>Live E2EE Lecture Session</span>
+              <span>Live class</span>
             </h2>
             <p className="mt-0.5 text-xs text-muted">
-              Start an end-to-end encrypted LiveKit classroom and automatically open an attendance register.
+              Starts an encrypted live class and opens an attendance register.
             </p>
           </div>
 
@@ -273,7 +273,7 @@ export function CourseAttendanceClient({
               className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-on-brand hover:opacity-90 disabled:opacity-50"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Video className="h-4 w-4" />}
-              <span>Start Live E2EE Class</span>
+              <span>Start live class</span>
             </button>
           )}
         </div>
