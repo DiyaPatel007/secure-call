@@ -10,15 +10,17 @@ Welcome to the documentation for **DAU LMS & Secure Call**.
 | --- | --- |
 | **[Admin Quick-Access Manual](ADMIN_MANUAL.md)** | Operator handbook for site administrators: login, courses, users, CSV import, white-label branding, academics, live moderation, and audit logs. |
 | **[System Architecture](architecture.md)** | End-to-end encrypted (E2EE) WebRTC pipeline, `RTCRtpScriptTransform`, frame format, key exchange, LMS architecture, and threat model. |
-| **[LMS & White-Label Guide](lms.md)** | Database schema (22 tables), OKLCH color extraction engine, RBAC, course workflows, and LiveKit auto-attendance. |
-| **[REST API Reference](api/README.md)** | Complete HTTP API documentation for Auth, Admin, Courses, Assignments, Attendance, Calendar, and Meetings. |
+| **[LMS Guide](lms.md)** | Database schema (28 tables), roles, course workflows, live classes, recordings, notifications and account security. |
+| **[Recording Meetings & Lectures](recordings.md)** | Why the host's browser records, permissions, local disk vs. S3 cloud storage, limits and scaling notes. |
+| **[REST API Reference](api/README.md)** | HTTP API for Auth, Admin, Courses, Assignments, Attendance, Calendar, Meetings, Recordings and Notifications. |
 | **[Production Deployment Guide](deployment.md)** | Single-server Docker + Caddy HTTPS + LiveKit + TURN setup, firewall ports, and 300+ user capacity planning. |
 | **[Worker Message Contract](message-contract.md)** | Type-safe message passing between the main thread and `e2ee.worker.ts`. |
-| **[Validation & Benchmarks](validation.md)** | Functional test matrix, security verification, crypto latency measurements, and 300-participant load test results. |
+| **[Validation & Benchmarks](validation.md)** | Every test we ran: calls, encryption, speed, 300-participant load test, recording, S3 storage, LMS access control. |
 
 ---
 
 ## Academic & Presentation Materials
 
-- **[Engineering Project Guide (PDF)](guide/project-guide.pdf)** (`guide/project-guide.tex`) — Complete formal engineering report.
-- **[Presentation Deck (PDF)](presentation/main.pdf)** (`presentation/main.tex`) — Beamer defense slide deck.
+- **[Project Report, IEEE format (PDF)](report/report.pdf)** (`report/report.tex`): the submitted report covering the whole system, testing and future work.
+- **[Engineering Project Guide (PDF)](guide/project-guide.pdf)** (`guide/project-guide.tex`): detailed step-by-step guide to the E2EE engine (written before the LMS, recording and ERP redesign).
+- **Presentation:** the 15-slide project deck with speaker notes is kept online (shared by the team); `presentation/main.tex` holds earlier Beamer slides.

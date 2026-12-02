@@ -1,0 +1,434 @@
+% IEEE-style project report (conference format).
+% Build: see docs/report/README.md  (pdflatex twice; IEEEtran class from TeX Live).
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.geometric,decorations.pathreplacing}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\definecolor{dauRed}{HTML}{DC5050}
+\definecolor{dauDark}{HTML}{2B2F33}
+\definecolor{softGreen}{HTML}{E6F2EA}
+\definecolor{softRed}{HTML}{FBE7E7}
+\definecolor{softGrey}{HTML}{EEF0F3}
+
+\tikzset{
+  box/.style={draw=dauDark, rounded corners=2pt, align=center, font=\footnotesize, inner sep=3pt, minimum height=0.9cm},
+  clear/.style={box, fill=softGreen},
+  server/.style={box, fill=softGrey},
+  danger/.style={box, fill=softRed},
+  arr/.style={-{Stealth[length=2mm]}, thick, dauDark},
+  key/.style={-{Stealth[length=2mm]}, thick, dauRed, dashed},
+}
+
+\begin{document}
+
+\title{Secure Call and DAU LMS: End-to-End Encrypted Lectures and Meetings over a Selective Forwarding Unit, Integrated with a Learning Management System}
+
+\author{
+\IEEEauthorblockN{Diya Patel}
+\IEEEauthorblockA{Infrastructure and Signalling\\
+Dhirubhai Ambani University\\
+Gandhinagar, India}
+\and
+\IEEEauthorblockN{Shreyash Dutta}
+\IEEEauthorblockA{Frontend and LMS\\
+Dhirubhai Ambani University\\
+Gandhinagar, India}
+\and
+\IEEEauthorblockN{Yug Tejani}
+\IEEEauthorblockA{Cryptography and Media Pipeline\\
+Dhirubhai Ambani University\\
+Gandhinagar, India}
+}
+
+\maketitle
+
+\begin{abstract}
+Online lectures and staff meetings at a university are usually held on commercial platforms whose servers can, in principle, see and hear everything that is said. Group video calls need a central server, a Selective Forwarding Unit (SFU), and the standard WebRTC security model protects media only between each browser and that server. This report describes Secure Call, a self-hosted platform built for Dhirubhai Ambani University in which audio, video, screen sharing and chat are encrypted inside each participant's browser, so that the SFU forwards data it cannot read. Encoded frames are intercepted with the WebRTC Encoded Transform API, encrypted in a Web Worker with AES-256-GCM (WebCrypto) or XChaCha20-Poly1305 (libsodium compiled to WebAssembly), and keyed through an out-of-band invite link whose secret never reaches any server. The platform is integrated with a learning management system (courses, assignments, grades, attendance, notifications) and supports host-side recording with a storage layer that works with local disk today and any S3-compatible cloud store later. Measurements show 0.22--0.46\,ms of cryptographic work per frame against a 33\,ms frame budget, no main-thread stalls, a fixed overhead of 30 bytes per frame, and an SFU load test of 304 simulated participants with all 1200 subscriptions established. We also report a browser behaviour that silently disables encryption when transforms are attached too late, and the fix we adopted.
+\end{abstract}
+
+\begin{IEEEkeywords}
+end-to-end encryption, WebRTC, selective forwarding unit, insertable streams, WebAssembly, e-learning, learning management system, meeting recording
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+
+Since 2020, online teaching has become a normal part of university life. Lectures are streamed to students who cannot attend in person, faculty meetings and committee discussions happen over video, and recordings are shared for revision. At our university these sessions run on third-party services. That is convenient, but it has two consequences that are easy to overlook. First, the service provider operates the servers that carry every stream, and in the usual design those servers can decrypt the media. Second, the meeting tool is disconnected from the systems the university already uses: course lists, attendance and grades live elsewhere.
+
+The first point is not a flaw of one vendor; it follows from how group video works. A call with three or more people is relayed through a server so that each participant uploads only one stream. WebRTC encrypts each network hop with DTLS-SRTP \cite{rfc5764,rfc3711}, but the server terminates that encryption in order to route packets. Whoever runs the server, or anyone who compromises it, can therefore record or watch the call.
+
+Our goal was a platform the university can host itself, in which the forwarding server handles only data it cannot read, without giving up the efficiency that makes 300-person lectures possible. The main contributions of this work are:
+\begin{itemize}
+\item a working end-to-end encrypted (E2EE) group calling system built on an open-source SFU (LiveKit \cite{livekit}), with per-frame authenticated encryption performed off the main thread in a Web Worker, and a choice of two ciphers, one native and one in WebAssembly;
+\item an out-of-band key distribution scheme based on the URL fragment, with a human-verifiable safety code, that keeps every key away from the application server and the SFU;
+\item an engineering finding: Chromium silently ignores an encoded transform attached after a connection has been negotiated, so a call can look encrypted while sending plain frames; we measured this and built the client so that it cannot happen;
+\item integration with a learning management system (LMS) designed so that course live classes keep their keys off the server, plus host-side recording with a storage abstraction ready for cloud storage;
+\item an evaluation of correctness, overhead and server-side scalability, and a concrete plan for scaling to about 5,000 users.
+\end{itemize}
+
+The rest of the report is organised as follows. Section~\ref{sec:background} explains the background and related work. Section~\ref{sec:threat} states the threat model and requirements. Section~\ref{sec:design} presents the design, and Section~\ref{sec:impl} the implementation. Section~\ref{sec:eval} evaluates the system. Sections~\ref{sec:limits} and~\ref{sec:future} discuss limitations and future directions, and Section~\ref{sec:conclusion} concludes.
+
+% =====================================================================
+\section{Background and Related Work}\label{sec:background}
+
+\subsection{How group video calls are carried}
+WebRTC \cite{w3c-webrtc,rfc8825} lets browsers exchange audio and video directly. Connections are set up with ICE \cite{rfc8445}; when a direct path is blocked by a firewall, a TURN server relays the traffic \cite{rfc8656}. For more than two people there are three architectures. In a \emph{mesh}, every participant sends a separate copy of its stream to every other participant; upload grows with the group and becomes impractical beyond a handful of people. A \emph{Multipoint Control Unit} (MCU) decodes all streams, mixes them into one picture and re-encodes it, which is expensive and necessarily exposes the content to the server. A \emph{Selective Forwarding Unit} (SFU) receives one stream from each sender and forwards it, without decoding, to the receivers that want it. The SFU is the standard design for large meetings because each participant uploads once and the server does little computation; it can also forward only the streams a receiver is actually displaying \cite{lastn}.
+
+\subsection{Hop-by-hop versus end-to-end encryption}
+WebRTC media is always encrypted on the wire with SRTP, keyed by a DTLS handshake \cite{rfc5764,rfc3711}. These keys are negotiated between a browser and the SFU, not between participants, so the protection is \emph{hop by hop}: the SFU can decrypt. End-to-end encryption adds a second layer that only the participants can remove. Because the SFU still needs to read packet headers to route media, this inner layer must encrypt the media payload while leaving routing information intact.
+
+\subsection{Frame-level encryption in the browser}
+The WebRTC Encoded Transform API \cite{w3c-encoded} (often called \emph{insertable streams}) exposes each encoded frame after the encoder and before packetisation, and each received frame after reassembly and before the decoder. A script can rewrite the frame there. The IETF standardised a similar wire format, SFrame \cite{rfc9605}, which encrypts whole frames with an authenticated cipher and a short header. Jitsi Meet uses insertable streams for its optional E2EE mode \cite{jitsi-e2ee}, and Zoom published a design for E2EE meetings with client-side key management \cite{zoom-e2ee}. Group key agreement can be done with Messaging Layer Security (MLS) \cite{rfc9420}, which provides forward secrecy and post-compromise security as members join and leave.
+
+\subsection{Gap addressed}
+Commercial platforms typically offer E2EE as an option that disables some features, or only for small groups, and their servers are operated by a third party. Self-hosted classroom tools commonly integrate with an LMS but record and process media on the server, so they cannot be end-to-end encrypted. Our work combines a self-hosted SFU, always-on E2EE for every meeting and lecture, and LMS integration, and is explicit about which data the server can and cannot see.
+
+% =====================================================================
+\section{Threat Model and Requirements}\label{sec:threat}
+
+\textbf{Adversary.} We consider an honest-but-curious or compromised server operator: someone with full access to the SFU, the application server, the database and the network who wants to watch or listen to meetings. We also consider network attackers on any path. We trust participants' browsers and the JavaScript they run (Section~\ref{sec:limits} discusses this assumption).
+
+\textbf{Protected.} The content of audio, video, screen sharing and in-meeting chat must be unreadable to the adversary. Tampering with media must be detected.
+
+\textbf{Not protected.} Metadata such as who joined, when, for how long and with what bandwidth is visible to the SFU. Saved recordings are deliberately stored readable by the server, behind LMS access control (Section~\ref{sec:recording}).
+
+\textbf{Requirements} gathered with our supervisor were: lectures of 300--350 participants and general faculty meetings; encryption always on; screen sharing, host controls (mute, remove, waiting room), raise hand and chat; joining through an invite link; deployment on a college server under the college domain; an interface consistent with the university's existing ERP; and, later, recording with future cloud storage.
+
+% =====================================================================
+\section{System Design}\label{sec:design}
+
+\subsection{Architecture}
+Fig.~\ref{fig:arch} shows the deployed system. All services run as Docker containers on one host behind a single domain. Caddy terminates HTTPS and routes \texttt{/rtc} and \texttt{/twirp} to LiveKit and everything else to the web application. The web application is a Next.js server that renders the interface and exposes an HTTP API for meetings, tokens, moderation and the LMS. PostgreSQL stores LMS data. LiveKit forwards media over one multiplexed UDP port (7882), with TCP 7881 and a built-in TURN relay as fallbacks.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+\node[clear, minimum width=3.1cm] (a) at (0,1.2) {Host browser\\\scriptsize encrypts and decrypts media};
+\node[clear, minimum width=3.1cm] (b) at (0,-1.2) {Participant browser\\\scriptsize encrypts and decrypts media};
+\node[server, minimum width=2.4cm] (caddy) at (4.1,-0.3) {Caddy\\\scriptsize HTTPS, one domain};
+\node[server, minimum width=3.2cm] (lk) at (8.4,1.2) {LiveKit SFU\\\scriptsize forwards ciphertext only};
+\node[server, minimum width=3.2cm] (web) at (8.4,-1.2) {Next.js application\\\scriptsize interface, API, LMS};
+\node[server, minimum width=2.6cm] (st) at (12.6,1.2) {Storage\\\scriptsize disk now, S3 later};
+\node[server, minimum width=2.6cm] (pg) at (12.6,-1.2) {PostgreSQL\\\scriptsize LMS data};
+\draw[arr] (a.south east) -- (caddy.north west);
+\draw[arr] (b.east) -- (caddy.south west);
+\draw[arr] (caddy.north east) -- node[above, font=\scriptsize, sloped]{signalling} (lk.south west);
+\draw[arr] (caddy.south east) -- node[below, font=\scriptsize, sloped]{pages, API} (web.west);
+\draw[arr] (web) -- (pg);
+\draw[arr] (web.north east) -- node[below, font=\scriptsize, sloped]{recordings} (st.south west);
+\draw[arr, dauRed, very thick] (a.east) -- node[above, font=\scriptsize]{encrypted media (UDP 7882)} (lk.west);
+\draw[key] (a.west) to[out=200,in=160] node[left, font=\scriptsize, align=center]{invite link\\with key\\(out of band)} (b.west);
+\end{tikzpicture}
+\caption{Deployment. Every browser sends and receives encrypted media through the SFU (red, shown for the host). Media keys travel only in the invite link between people (dashed); the SFU, the application server and the database never receive them.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Encryption pipeline}
+Fig.~\ref{fig:pipeline} shows the path of one video frame. The browser encodes the camera image, then hands the encoded frame to a dedicated Web Worker through an \texttt{RTCRtpScriptTransform}. The worker encrypts the frame and returns it; the browser then packetises it and applies SRTP as usual. On the receiving side the order is reversed. Doing the work in a worker keeps the user interface responsive regardless of how many streams are decrypted.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=0.25cm]
+\node[box] (cam) {Camera};
+\node[box, right=of cam] (enc) {Encoder};
+\node[clear, right=of enc] (w1) {Worker\\encrypt};
+\node[server, right=of w1] (sfu) {SFU};
+\node[clear, right=of sfu] (w2) {Worker\\decrypt};
+\node[box, right=of w2] (dec) {Decoder};
+\draw[arr] (cam) -- (enc); \draw[arr] (enc) -- (w1); \draw[arr] (w1) -- (sfu);
+\draw[arr] (sfu) -- (w2); \draw[arr] (w2) -- (dec);
+\node[below=0.15cm of sfu, font=\scriptsize, text=dauRed] {cannot read payload};
+\end{tikzpicture}
+\caption{Per-frame encryption inside the browser, off the main thread.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Frame format}
+The SFU and the receiving browser's depacketiser need the first bytes of each frame in the clear: for VP8, 10 bytes of a key frame or 3 bytes of a delta frame, and for Opus audio, 1 byte. We leave these bytes unencrypted but include them as additional authenticated data (AAD), so any modification is detected. The encrypted frame is laid out as in Fig.~\ref{fig:frame}.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[f/.style={draw=dauDark, minimum height=0.8cm, font=\scriptsize, inner sep=1pt, align=center}]
+\node[f, fill=softGrey, minimum width=1.2cm] (h) {header\\clear};
+\node[f, fill=softRed, minimum width=2.6cm, right=0pt of h] (c) {ciphertext};
+\node[f, fill=softRed, minimum width=0.9cm, right=0pt of c] (tg) {tag\\16\,B};
+\node[f, fill=softGreen, minimum width=1.2cm, right=0pt of tg] (n) {nonce\\12/24\,B};
+\node[f, fill=softGreen, minimum width=0.7cm, right=0pt of n] (k) {key\\1\,B};
+\node[f, fill=softGreen, minimum width=0.7cm, right=0pt of k] (ci) {alg\\1\,B};
+\draw[decorate, decoration={brace, amplitude=4pt, mirror}] ([yshift=-2pt]h.south west) -- node[below=5pt, font=\scriptsize]{authenticated (header as AAD)} ([yshift=-2pt]tg.south east);
+\end{tikzpicture}
+\caption{Encrypted frame. The clear header is 10\,B (VP8 key frame), 3\,B (VP8 delta frame) or 1\,B (Opus).}
+\label{fig:frame}
+\end{figure}
+With AES-256-GCM \cite{nist-gcm} the nonce is 12 bytes (4 random bytes followed by a 64-bit counter), giving a fixed overhead of $16+12+2=30$ bytes per frame. With XChaCha20-Poly1305 \cite{rfc8439,xchacha} the nonce is 24 random bytes. The one-byte \texttt{keyIndex} is reserved for key rotation (Section~\ref{sec:future}), and \texttt{cipherId} lets a receiver handle either cipher. We force the VP8 codec and disable redundant audio encoding (RED), because RED packs several audio frames into one payload and would break per-frame processing.
+
+\subsection{Key management}\label{sec:keys}
+When a meeting is created, the creator's browser generates a random 128-bit secret. The invite link has the form
+\begin{center}
+\small\texttt{https://<domain>/m/<code>\#key=<secret>}
+\end{center}
+Browsers never send the part after \texttt{\#} (the fragment) to a server, so neither the web server nor the SFU learns the secret. On joining, each browser stores the secret for the tab and removes it from the address bar, so it does not appear in history, screenshots or a shared screen. The media key is derived as
+\begin{align*}
+K &= \mathrm{PBKDF2\text{-}SHA256}(\mathit{secret},\ \mathit{salt},\ 310\,000),\\
+\mathit{salt} &= \texttt{"secure-call/v1/room-key/"}\,\Vert\,\mathit{code}
+\end{align*}
+following PKCS\,\#5 \cite{rfc8018}; binding the meeting code into the salt means the same secret yields different keys in different meetings. A separate chat key is derived from $K$ with HKDF \cite{rfc5869}, and chat messages are sealed with AES-GCM before being sent over the data channel.
+
+Participants can check that they share the same key. Each browser displays a 12-digit \emph{safety code}, the first 8 bytes of $\mathrm{SHA\text{-}256}(\texttt{"safety-code"}\Vert K)$ reduced modulo $10^{12}$. A participant who received a substituted link sees a different code, and, because the authentication tag fails, cannot decrypt anything.
+
+Host privileges are separate from media keys. The server issues a host key $\mathrm{HMAC\text{-}SHA256}(S, \mathit{code})$ \cite{rfc2104} under a server secret $S$, truncated to 32 characters and compared in constant time, so the system needs no database table for meeting ownership.
+
+\subsection{Meetings, lectures and host control}
+A meeting is a LiveKit room created only through our API (automatic room creation is disabled). Room metadata records the title, the type and two switches. \emph{Lectures} start with a waiting room, only the host may share the screen and participants join with the camera off. \emph{Meetings} have no waiting room and everyone may present. Everyone joins muted. Access tokens are JSON Web Tokens issued by the API with exactly the permissions of the role; a participant in the waiting room receives a token that can neither publish nor subscribe until the host admits them. Host actions (admit, deny, mute, mute all, remove, lower hands, end meeting, change switches) are API calls authorised by the host key and applied through the LiveKit server API.
+
+\subsection{LMS integration without leaking keys}
+The LMS adds courses, enrolment, announcements, assignments with submissions and grading, attendance, a calendar feed, notifications and an administration console, backed by PostgreSQL (28 tables). A teacher can start a \emph{live class} from a course. The obvious design, posting the join link in the course stream, would store the meeting key in the database and silently defeat E2EE. Instead, the teacher's browser creates the key and keeps it locally; the course page shows only the room code, and the teacher copies the student link and shares it through a channel the server does not control (the class messaging group or college e-mail). As a safeguard, every API that stores user text (posts, comments, assignment instructions, materials, submissions) rejects content containing a meeting key.
+
+\subsection{Recording}\label{sec:recording}
+A server-side recorder would only see ciphertext, so recording happens in the host's browser, the one place where the meeting is already decrypted (Fig.~\ref{fig:rec}). The browser draws the meeting onto a $1280\times720$ canvas at 15 frames per second, showing the shared screen with the active speaker in a corner or a grid of cameras, mixes all audio tracks with the Web Audio API, and encodes the result with the MediaStream Recording API \cite{w3c-mediarecorder} as WebM (VP8 and Opus, about 1.5\,Mbit/s). Every 10 seconds a piece is uploaded with retries, so a crash loses at most a few seconds. When recording stops, the server joins the pieces and rewrites the container with \texttt{ffmpeg -c copy}, which adds the duration and index that players need for seeking, without re-encoding. All participants see a recording indicator, including those who join later, because the state is kept in the room metadata.
+
+We made one deliberate trade-off: a saved recording is stored readable by the server and protected by LMS permissions (course members for a lecture, the recorder for a meeting), as in conventional e-learning platforms. The live meeting remains end-to-end encrypted.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=0.3cm]
+\node[clear, minimum width=2.6cm] (c) {Host browser: draw\\canvas + mix audio};
+\node[clear, right=of c, minimum width=1.7cm] (m) {MediaRecorder\\WebM};
+\node[server, below=0.5cm of m, minimum width=1.7cm] (api) {API: pieces\\every 10\,s};
+\node[server, left=of api, minimum width=2.6cm] (ff) {Join + ffmpeg\\(no re-encode)};
+\node[server, below=0.5cm of ff, minimum width=2.6cm] (st) {Storage interface};
+\node[box, right=0.3cm of st, minimum width=1.7cm] (opt) {disk now\\S3 later};
+\draw[arr] (c) -- (m); \draw[arr] (m) -- (api); \draw[arr] (api) -- (ff); \draw[arr] (ff) -- (st); \draw[arr] (st) -- (opt);
+\end{tikzpicture}
+\caption{Host-side recording and the storage abstraction.}
+\label{fig:rec}
+\end{figure}
+
+\subsection{Storage abstraction}
+All stored files pass through a small interface (\texttt{put}, ranged \texttt{get}, \texttt{size}, \texttt{delete}, \texttt{deletePrefix}). Two implementations exist: the server's disk (a Docker volume) and any service implementing the Amazon S3 API \cite{s3api}, selected by configuration. The database stores only an object key, so moving recordings to the cloud is a copy followed by a configuration change.
+
+% =====================================================================
+\section{Implementation}\label{sec:impl}
+
+\subsection{Technology}
+The client and server are written in TypeScript. The web application uses Next.js~16 and React~19; the LMS uses PostgreSQL~17 with the Drizzle ORM. Media uses LiveKit server~1.13 and its JavaScript client~2.25. AES-GCM uses the browser's WebCrypto API, which is hardware accelerated on common processors; XChaCha20-Poly1305 uses libsodium compiled to WebAssembly \cite{wasm,libsodium}. The whole system is defined in Docker Compose files for development and production.
+
+\subsection{An encryption bypass in Chromium}
+During testing we found that in Chromium an \texttt{RTCRtpScriptTransform} attached to a sender or receiver \emph{after} the connection has been negotiated is accepted without error but never invoked. Frames then flow around the worker unencrypted, while the interface still claims that encryption is on. Table~\ref{tab:timing} shows the number of frames that passed through the worker in three seconds.
+
+\begin{table}[t]
+\caption{Frames through the worker in 3\,s by attach time}
+\label{tab:timing}
+\centering
+\begin{tabular}{lrr}
+\toprule
+ & Attached early & Attached late \\
+\midrule
+Sender & 134 & 0 \\
+Receiver & 156 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+LiveKit's default behaviour creates senders and receivers before our code sees them, so we changed the client: transforms are attached when a local sender is created and when the engine reports a new remote track, through a client extension hook; each sender and receiver receives exactly one transform, which is relabelled rather than replaced when tracks are reused; and the pre-negotiated single peer connection is disabled. Per-stream frame counters in a diagnostics panel make any bypass visible.
+
+\subsection{Efficiency for large lectures}
+Participants subscribe only to the cameras on their current page of the gallery, so a student in a 300-person lecture downloads a handful of streams rather than hundreds \cite{lastn}. Senders use simulcast (several resolutions), receivers request a resolution suited to the tile size (adaptive streaming), and layers nobody watches are paused (dynacast). Interface updates are batched to one per animation frame.
+
+\subsection{Security hardening of the platform}
+Beyond media encryption we addressed common web risks. Passwords are hashed with scrypt \cite{rfc7914}. Session tokens are random and stored only as an HMAC, in HTTP-only cookies. Administrators create accounts; each new or imported user receives an individual random one-time password (about 69 bits) and must choose a new password at first sign-in, and administrators can reset forgotten passwords. A post-login redirect cannot point to another website. Only signed-in staff can create meetings, and only a super administrator can create or reset another super administrator. Sign-ins, failed sign-ins and administrative changes are written to an audit log. In production the application refuses to start with publicly known development secrets.
+
+\subsection{Interface}
+The interface follows the visual language of the university's existing ERP system: a charcoal navigation bar, the university's coral-red accent, white content areas, the Montserrat typeface, near-square corners and the official logos. Light and dark themes are supported.
+
+% =====================================================================
+\section{Evaluation}\label{sec:eval}
+
+Unless stated otherwise, tests ran on one Windows~11 laptop with Docker Desktop and Chromium, using a synthetic $640\times360$, 30\,fps test pattern in place of a camera.
+
+\subsection{Functional and security tests}
+Calls of two to four encrypted participants decrypted correctly, including a participant leaving and a new one reusing the freed receiver (568 frames sent, none unencrypted). A participant given the wrong key saw a different safety code, and all 122 frames it received were rejected by the authentication tag while others were unaffected. A participant that joined with no key, which receives exactly what the SFU forwards, displayed only block noise. Comparing bytes before and after the worker confirmed that only the 3-byte VP8 header remained readable. Host controls, waiting room, raise hand, encrypted chat, screen sharing and the two meeting types behaved as specified.
+
+\subsection{Cryptographic cost}
+Table~\ref{tab:crypto} and Fig.~\ref{fig:crypto} show the time spent per frame inside the worker. At 30\,fps a frame arrives every 33\,ms, so even the slower cipher uses under 1.5\% of the budget. A long-task observer recorded no main-thread task over 50\,ms during encrypted calls.
+
+\begin{table}[t]
+\caption{Cryptographic time per frame (worker)}
+\label{tab:crypto}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Cipher & Encrypt & Decrypt & Worst \\
+\midrule
+AES-256-GCM (WebCrypto) & 0.22\,ms & 0.26\,ms & 0.9\,ms \\
+XChaCha20-Poly1305 (WASM) & 0.46\,ms & 0.20\,ms & 4.1\,ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, width=\columnwidth, height=4.2cm, bar width=14pt, enlarge x limits=0.5,
+  ylabel={ms per frame}, ymin=0, ymax=0.6,
+  symbolic x coords={Encrypt, Decrypt}, xtick=data,
+  legend style={font=\scriptsize, at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none},
+  nodes near coords, nodes near coords style={font=\scriptsize},
+  every axis plot/.append style={fill opacity=0.9},
+  tick label style={font=\scriptsize}, label style={font=\scriptsize}]
+\addplot[fill=dauDark] coordinates {(Encrypt,0.22) (Decrypt,0.26)};
+\addplot[fill=dauRed] coordinates {(Encrypt,0.46) (Decrypt,0.20)};
+\legend{AES-256-GCM, XChaCha20-Poly1305}
+\end{axis}
+\end{tikzpicture}
+\caption{Average cost per frame. The frame budget at 30\,fps is 33\,ms.}
+\label{fig:crypto}
+\end{figure}
+
+\subsection{Bandwidth overhead}
+With two participants and the low-detail test pattern, upload rose from 84\,kbit/s (no encryption) to 113\,kbit/s with AES-GCM and 121\,kbit/s with XChaCha20. The absolute overhead is about 7\,kbit/s per stream at 30\,fps (30 bytes per frame) and is independent of the number of participants; the relative overhead is large here only because the test pattern compresses very well, and is small for real camera video. In an SFU each participant's upload stays constant as the group grows, while download grows with the number of streams displayed.
+
+\subsection{Server-side scalability}
+We used LiveKit's load tester against the production stack, simulating a lecture with two video and two audio publishers. The simulated clients do not run our encryption, which does not change the SFU's work since it forwards the same packets plus 30 bytes per frame. Results are in Table~\ref{tab:load}. At 304 participants all 1200 subscriptions succeeded and LiveKit used about 2.3 of 16 cores, but the same laptop also ran all simulated clients and was at 82\% CPU; the measured packet loss is therefore most likely caused by the load generator rather than the server. A conclusive test needs the load generator on separate machines. For a 300-student lecture we estimate 1.5--2.5\,Mbit/s per student, so network bandwidth (about 1\,Gbit/s) rather than CPU is the limiting resource.
+
+\begin{table}[t]
+\caption{SFU load test (lecture layout)}
+\label{tab:load}
+\centering
+\begin{tabular}{rrrrr}
+\toprule
+Users & Subscriptions & CPU & RAM & Loss \\
+\midrule
+104 & 400/400 & 1.5 cores & 0.3\,GB & 0\% \\
+304 & 1200/1200 & 2.3 cores & 0.9\,GB & 16.3\%$^{*}$ \\
+\bottomrule
+\multicolumn{5}{l}{\scriptsize $^{*}$Load generator on the same machine at 82\% CPU.}
+\end{tabular}
+\end{table}
+
+\subsection{Recording and storage}
+A recording of two encrypted participants produced five 10-second pieces that were joined into a 2.8\,MB file; \texttt{ffprobe} reported $1280\times720$ VP8 video with Opus audio and a duration of 44.2\,s, and the player could seek to any point through HTTP range requests. A host ending the meeting mid-recording still produced a complete file. A recording with no uploaded data was marked as failed with a reason. Access control was verified for three users: the recording teacher could view and delete, an enrolled student could view but not delete, and a student from another course could neither list nor fetch it. The same flow was repeated with the S3 storage driver against an S3-compatible server (SeaweedFS): pieces and the final file were written to the bucket, nothing to local disk, and range reads and deletion worked.
+
+\subsection{Platform and security tests}
+We exercised the LMS end to end with separate administrator, teacher and student accounts, using scripted HTTP requests against the running system: course creation, enrolment by roll number and by class code, announcements, assignments, submissions, grading, notifications, attendance and live classes. Authorisation checks confirmed that a teacher could not view, grade or enrol into another teacher's course, that a student could see only their own submissions, and that students could not grade, create assignments or start live classes. After a live-class test we searched a full dump of the database and found no meeting key; posts, comments, assignment instructions, materials and submissions containing a key were rejected. These tests also revealed defects that we then fixed: marks above an assignment's maximum were accepted, imported students shared one default password, and the post-login redirect could lead to an external site. Every change was followed by a TypeScript type check, linting and a production Docker build. Table~\ref{tab:tests} summarises the test areas.
+
+\begin{table}[t]
+\caption{Summary of testing}
+\label{tab:tests}
+\centering
+\footnotesize
+\begin{tabular}{>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{2.6cm}}
+\toprule
+Area & Method & Outcome \\
+\midrule
+Calls & 2--4 browser tabs, host controls, chat, sharing & Passed \\
+Encryption & Wrong/no key, byte comparison, late attach, database search & 122/122 forged frames rejected; no key stored \\
+Speed & Worker timing, long-task observer & 0.22--0.46\,ms/frame; no stalls \\
+Load & LiveKit load tester & 1200/1200 subscriptions \\
+Recording & Record, seek, abort, S3 driver & Seekable files; S3 works \\
+LMS, access & Scripted multi-role API tests & Isolation held; 3 defects fixed \\
+Code & Type check, lint, Docker build & Clean on every change \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Discussion and Limitations}\label{sec:limits}
+
+\textbf{Metadata.} The SFU still learns who is in a meeting, when and how much data each person sends. Hiding this requires different techniques and is outside our scope.
+
+\textbf{Shared group key.} All participants of a meeting share one key derived from the invite secret. Anyone who has the link can join and decrypt, there is no cryptographic authentication of individual senders, and a participant removed from a meeting still knows the key. The protocol has no forward secrecy.
+
+\textbf{Trust in delivered code.} As with any web application, whoever controls the server that delivers the JavaScript could deliver modified code. Mitigations include reproducible builds and packaged desktop clients.
+
+\textbf{Recordings are not end-to-end encrypted.} This was an explicit product decision so that students can watch lectures later through the LMS. The host's laptop does the encoding and uploads about 1.5\,Mbit/s while recording, and the meeting tab must stay open.
+
+\textbf{Key derivation.} PBKDF2 with 310,000 iterations follows earlier OWASP guidance for passwords \cite{owasp-pw}. Because our secret is a random 128-bit value rather than a human password, the iteration count is not what protects it; a plain HKDF would be equally sound and faster.
+
+\textbf{Testing scope.} Automated tests used a synthetic video source. Real cameras and microphones, Firefox and Safari, many simultaneous real encrypted clients, TURN over strict campus networks and a full-scale load test from separate machines remain to be done on the college server.
+
+% =====================================================================
+\section{Future Directions and Scalability}\label{sec:future}
+
+Table~\ref{tab:status} separates what is implemented from what is achievable with configuration and what requires further development.
+
+\begin{table}[t]
+\caption{Status of capabilities}
+\label{tab:status}
+\centering
+\footnotesize
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{5.3cm}}
+\toprule
+Status & Capabilities \\
+\midrule
+Implemented & E2EE meetings and lectures, host controls, encrypted chat, LMS, host-side recording, local and S3 storage, ERP-style interface, audit log, one-time passwords \\
+Achievable now (configuration) & Deployment on the college server, cloud storage via S3 settings; automatic attendance (webhook handler exists; needs the webhook configured and user ids as call identities) \\
+Future development & Multi-server scaling to 5,000 users, per-sender keys and MLS, single sign-on, MP4 conversion and captions, packaged clients \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Scaling to about 5,000 users}
+Our supervisor plans to extend the platform to about 5,000 users; this will be carried out by a future team, and our design prepares for it. The application server is stateless apart from the database and storage, so several instances can run behind a load balancer. LiveKit supports multiple nodes coordinated through Redis, which spreads rooms across servers so that several large lectures can run at once. Recording post-processing currently runs inside the web server after each request; at larger scale it should move to separate worker containers fed by a queue, with the S3 storage driver so that every instance sees the same files. PostgreSQL can be given a read replica and connection pooling. Bandwidth is the dominant cost: with about 2\,Mbit/s per active viewer, ten concurrent 300-student lectures need around 6\,Gbit/s of egress, which argues for several SFU nodes on well-connected hosts.
+
+\subsection{Stronger group cryptography}
+The reserved \texttt{keyIndex} byte allows key rotation without changing the frame format: a new key can be distributed when a participant leaves so that they cannot decrypt later media. Per-sender keys would add authentication of who sent each frame. A full solution is to derive keys with MLS \cite{rfc9420}, which provides forward secrecy and post-compromise security, and to adopt the standard SFrame format \cite{rfc9605} for interoperability. Supporting H.264 and AV1 requires codec-aware handling of their headers (NAL units and OBUs).
+
+\subsection{Integration with university systems}
+Single sign-on through the university's Google Workspace or Microsoft 365 accounts (OpenID Connect) would remove passwords for students entirely; the database schema already records an authentication provider. Synchronising student lists and course enrolment from the ERP would replace manual CSV imports. The LiveKit webhook handler for attendance already exists; once meeting tokens for signed-in students carry their user id and the webhook is configured, attendance for live classes will be recorded automatically.
+
+\subsection{Recordings and accessibility}
+Converting recordings to MP4 (H.264/AAC) would allow playback on all iOS devices. Automatic captions and transcripts would make lectures more accessible and searchable; to preserve privacy, speech recognition could run in the host's browser. Retention policies (automatic deletion after a set period) and per-course storage reports would control storage costs. Optionally, recordings could be encrypted with a course key for stronger confidentiality.
+
+\subsection{Deployment roadmap}
+The immediate next steps are deployment on the college server with HTTPS and TURN, a 20--30 person rehearsal with real devices, and a load test driven from several machines. Packaged desktop or mobile clients would address the code-delivery trust issue and improve reliability of background recording. Exploratory ideas discussed during the project include on-device face redaction and watermarking of recordings to discourage leaks.
+
+% =====================================================================
+\section{Conclusion}\label{sec:conclusion}
+
+We built and evaluated a self-hosted platform in which university lectures and meetings are end-to-end encrypted while still using an efficient SFU, and integrated it with a learning management system and recording. Encryption costs well under a millisecond per frame, does not affect interface responsiveness, and adds a constant 30 bytes per frame. The server forwards only ciphertext; we demonstrated this directly and found and fixed a browser behaviour that could silently disable it. The main open issues are metadata privacy, group key management and large-scale testing on the target infrastructure, for which we have described concrete paths. The result is a practical starting point for private, institution-owned online teaching.
+
+\section*{Acknowledgment}
+We thank our project supervisor, [Supervisor name], for guidance throughout the project, and Dhirubhai Ambani University for the opportunity to build a system for real use.
+
+\begin{thebibliography}{99}
+\bibitem{rfc8825} H. Alvestrand, ``Overview: Real-time protocols for browser-based applications,'' IETF RFC 8825, Jan. 2021.
+\bibitem{w3c-webrtc} C. Jennings \emph{et al.}, ``WebRTC: Real-time communication in browsers,'' W3C Recommendation, 2023.
+\bibitem{rfc5764} D. McGrew and E. Rescorla, ``Datagram Transport Layer Security (DTLS) extension to establish keys for the Secure Real-time Transport Protocol (SRTP),'' IETF RFC 5764, May 2010.
+\bibitem{rfc3711} M. Baugher, D. McGrew, M. Naslund, E. Carrara, and K. Norrman, ``The Secure Real-time Transport Protocol (SRTP),'' IETF RFC 3711, Mar. 2004.
+\bibitem{rfc8445} A. Keranen, C. Holmberg, and J. Rosenberg, ``Interactive Connectivity Establishment (ICE),'' IETF RFC 8445, Jul. 2018.
+\bibitem{rfc8656} T. Reddy, A. Johnston, P. Matthews, and J. Rosenberg, ``Traversal Using Relays around NAT (TURN),'' IETF RFC 8656, Feb. 2020.
+\bibitem{w3c-encoded} H. Boström, Y. Fablet, and J.-I. Bruaroey, ``WebRTC Encoded Transform,'' W3C Working Draft.
+\bibitem{rfc9605} E. Omara, J. Uberti, S. G. Murillo, R. Barnes, and Y. Fablet, ``Secure Frame (SFrame): Lightweight authenticated encryption for real-time media,'' IETF RFC 9605, Aug. 2024.
+\bibitem{rfc9420} R. Barnes, B. Beurdouche, R. Robert, J. Millican, E. Omara, and K. Cohn-Gordon, ``The Messaging Layer Security (MLS) protocol,'' IETF RFC 9420, Jul. 2023.
+\bibitem{zoom-e2ee} J. Blum \emph{et al.}, ``E2E encryption for Zoom meetings,'' Zoom Video Communications, whitepaper, 2020.
+\bibitem{jitsi-e2ee} Jitsi, ``End-to-end encryption,'' \emph{Jitsi Meet Handbook}, 8x8 Inc.
+\bibitem{lastn} B. Grozev, L. Marinov, V. Singh, and E. Ivov, ``Last N: Relevance-based selectivity for forwarding video in multimedia conferences,'' in \emph{Proc. ACM NOSSDAV}, 2015.
+\bibitem{livekit} LiveKit, ``LiveKit: open source WebRTC infrastructure,'' documentation and source code. [Online]. Available: \url{https://docs.livekit.io}
+\bibitem{nist-gcm} M. Dworkin, ``Recommendation for block cipher modes of operation: Galois/Counter Mode (GCM) and GMAC,'' NIST SP 800-38D, Nov. 2007.
+\bibitem{rfc8439} Y. Nir and A. Langley, ``ChaCha20 and Poly1305 for IETF protocols,'' IETF RFC 8439, Jun. 2018.
+\bibitem{xchacha} S. Arciszewski, ``XChaCha: eXtended-nonce ChaCha and AEAD\_XChaCha20\_Poly1305,'' IRTF CFRG Internet-Draft.
+\bibitem{rfc8018} K. Moriarty, B. Kaliski, and A. Rusch, ``PKCS \#5: Password-based cryptography specification version 2.1,'' IETF RFC 8018, Jan. 2017.
+\bibitem{rfc5869} H. Krawczyk and P. Eronen, ``HMAC-based extract-and-expand key derivation function (HKDF),'' IETF RFC 5869, May 2010.
+\bibitem{rfc2104} H. Krawczyk, M. Bellare, and R. Canetti, ``HMAC: Keyed-hashing for message authentication,'' IETF RFC 2104, Feb. 1997.
+\bibitem{rfc7914} C. Percival and S. Josefsson, ``The scrypt password-based key derivation function,'' IETF RFC 7914, Aug. 2016.
+\bibitem{w3c-mediarecorder} M. Barnett, T. Casas, and others, ``MediaStream Recording,'' W3C Working Draft.
+\bibitem{wasm} A. Rossberg, Ed., ``WebAssembly core specification,'' W3C Recommendation.
+\bibitem{libsodium} F. Denis, ``The libsodium cryptographic library,'' documentation. [Online]. Available: \url{https://doc.libsodium.org}
+\bibitem{s3api} Amazon Web Services, ``Amazon Simple Storage Service API reference.''
+\bibitem{owasp-pw} OWASP Foundation, ``Password storage cheat sheet,'' OWASP Cheat Sheet Series.
+\end{thebibliography}
+
+\end{document}

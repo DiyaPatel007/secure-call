@@ -13,8 +13,9 @@
   - `/admin/courses` — Courses & Enrollment Console
   - `/admin/users` — Student & Staff Directory + CSV Bulk Import
   - `/admin/academics` — Departments, Programs, Academic Terms & Cohorts
-  - `/admin/branding` — White-Label Branding & OKLCH Theme Studio
+  - `/admin/branding` — Institution details and logo palette (saved; the interface uses the ERP theme)
   - `/admin/security` — Security & Audit Logs
+- **Recordings:** `/recordings` (admins see every recording and can delete any)
 
 ### Default Seeded Super-Admin Credentials
 When the database is initialized (`web/src/db/seed.ts`), a default `super_admin` account is created:
@@ -64,9 +65,9 @@ Navigate to **`/admin/users`**:
    - Accepted header aliases: `fullName` / `full_name` / `name`, and `roll_no` / `student_roll_no`.
    - If `username` is omitted, it defaults to the local part of `email` (before `@`).
    - Every imported user gets their **own random one-time password**. After the import the page lists them once with a **Download as CSV** button; hand each person theirs privately (for example through the class representative or the college email). Rows whose email or username already exists are skipped and listed.
-4. **First sign-in:** anyone signing in with a one-time password must choose their own password (at least 10 characters) before they can use the LMS. Users can change it later from their menu (**Change password**).
-5. **Forgotten password:** click **Reset password** next to the user. They are signed out everywhere and get a new one-time password, shown to you once. Only a super admin can reset a super admin.
-6. **Search & Filter:** Filter the directory by keyword (name, email, roll no, username) or by role.
+3. **First sign-in:** anyone signing in with a one-time password must choose their own password (at least 10 characters) before they can use the LMS. Users can change it later from their menu (**Change password**).
+4. **Forgotten password:** click **Reset password** next to the user. They are signed out everywhere and get a new one-time password, shown to you once. Only a super admin can reset a super admin.
+5. **Search & Filter:** Filter the directory by keyword (name, email, roll no, username) or by role.
 
 ### B. Creating Courses & Enrolling Students
 Navigate to **`/admin/courses`**:
@@ -89,15 +90,16 @@ Navigate to **`/admin/academics`** to view and manage:
 
 > **Tip:** API endpoint `POST /api/admin/academics` supports creating `department`, `term`, and `cohort` records programmatically (`kind: "department" | "term" | "cohort"`).
 
-### D. White-Label Branding & Theme Studio
+### D. Branding
 Navigate to **`/admin/branding`**:
-1. **Upload Institute Logo:** Upload a PNG, SVG, or WebP logo (max 5 MB). The server (`sharp`) automatically quantizes pixels in perceptual **OKLCH** color space, extracts up to 5 candidate swatches, selects the primary and accent colors, and generates **WCAG AA** (`>= 4.5:1` contrast) Light and Dark CSS token sets.
-2. **Customize Identity:** Update Institution Name, Short Name, Platform Title, Tagline, Login Welcome message, Support Email, Footer Text, Primary/Accent Hex colors, and Default Theme (`light`, `dark`, `system`).
-3. **Zero-FOUC Application:** Changes apply across the LMS immediately upon save without requiring a rebuild.
+1. **Institution details:** Institution Name, Short Name, Platform Title (shown in the header), Tagline, Login Welcome message, Support Email, Footer Text and Default Theme.
+2. **Logo palette:** upload a PNG, SVG or WebP logo (max 5 MB); `sharp` extracts colours in OKLCH space and generates WCAG-AA light and dark palettes, which are saved.
+3. **What the interface uses:** the look follows the college ERP (official DAU logos in `web/public/`, charcoal menu bar, coral-red accent, Montserrat), defined in `web/src/app/globals.css`. Saved palettes are **not applied automatically yet** (future work). To change the campus photo on the login page, replace `web/public/login-bg.jpg` and rebuild.
 
 ### E. Security & Audit Monitoring
 Navigate to **`/admin/security`**:
-- Displays the latest 100 entries from `audit_logs` (Action, Target Type/ID, IP Address, Timestamp).
+- Displays the latest 100 entries from `audit_logs`: who did what, target, IP address and time.
+- Recorded events: sign-ins and **failed sign-ins**, password changes and resets, user creation and CSV import, course, enrolment, academics and branding changes, meeting creation, and recording start, stop and delete.
 - Sessions are stored in PostgreSQL (`sessions`) as HMAC-SHA256 hashes of a 32-byte random token, delivered via HTTP-only `lms_session` cookies (7-day TTL).
 
 ---
@@ -114,12 +116,21 @@ When hosting a live lecture (launched from a Course page via `POST /api/courses/
 | **Hand Raising** | Lower an individual hand or **Lower all hands**. |
 | **Remove / End** | Remove a disruptive participant (`removeParticipant`) or **End meeting for all** (`deleteRoom`). |
 | **Safety Code** | Read the 12-digit **Safety Code** aloud at the start of class so students can verify no MITM or wrong-key mismatch occurred. |
+| **Record** | Start/stop recording (signed-in faculty/staff host only). Everyone sees a **Recording** label; the file appears under **Recordings** a few seconds after stopping. |
 
-### Automatic Attendance Tracking
-When a live session is started from a course (`/courses/[courseId]`):
-1. Both a `course_live_sessions` row and an `attendance_sessions` row (`mode: "live_e2ee"`) are created automatically.
-2. Configure LiveKit to send webhooks to `https://<your-domain>/api/webhooks/livekit` (signed with `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`).
-3. When authenticated students join/leave, `POST /api/webhooks/livekit` automatically records `joinedAt`, `leftAt`, and cumulative `durationSeconds` in `attendance_records`.
+### Sharing a Live Class Safely
+Start the class from the course page, then use **Copy student link** and send it **outside the LMS** (class group or college e-mail). Do not paste it into the course stream: the LMS refuses any text containing a meeting key, because storing it would let the server decrypt the class.
+
+### Recordings
+- Course recordings are visible to the course's members; meeting recordings to the person who recorded them; admins see all (`/recordings`).
+- The recorder, the course's teachers and admins can delete a recording.
+- Storage is the server disk by default; switch to an S3-compatible bucket with `STORAGE_DRIVER=s3` (see [deployment.md](deployment.md) and [recordings.md](recordings.md)). `RECORDING_MAX_MB` limits the size of one recording.
+- Saved recordings are protected by LMS logins, not by end-to-end encryption.
+
+### Attendance for Live Classes
+When a live session is started from a course, a `course_live_sessions` row and an `attendance_sessions` row (`mode: "live_e2ee"`) are created, and the teacher marks the register on the **Attendance** tab.
+
+Automatic attendance (`POST /api/webhooks/livekit`) is implemented but **not active yet**: LiveKit must be configured to send webhooks to `https://<your-domain>/api/webhooks/livekit`, and meeting tokens for signed-in students must use their user id as the LiveKit identity (they are random today, so the webhook cannot match students).
 
 ---
 

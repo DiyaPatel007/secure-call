@@ -110,7 +110,9 @@ docker compose -f docker-compose.prod.yml down
 - [ ] HTTPS loads cleanly with a valid TLS certificate (no browser security warnings).
 - [ ] Cross-network call verified (e.g., laptop on Wi-Fi + phone on mobile data).
 - [ ] Safety code verification tested by host and participant.
-- [ ] LiveKit webhook URL configured to `https://<your-domain>/api/webhooks/livekit` for automatic LMS attendance tracking.
+- [ ] Recording tested end to end (start, stop, play with seeking) and storage chosen (`lms_storage` volume or `STORAGE_DRIVER=s3`).
+- [ ] Campus photo present at `web/public/login-bg.jpg`.
+- [ ] *(Optional, later)* Automatic attendance: configure LiveKit's webhook to `https://<your-domain>/api/webhooks/livekit`. This only works after meeting tokens for signed-in course members use the user id as the LiveKit identity (a code change still to be made); until then teachers mark attendance manually.
 
 ---
 

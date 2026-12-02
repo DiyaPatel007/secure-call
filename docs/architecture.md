@@ -33,14 +33,16 @@ The SFU strips DTLS-SRTP as usual, but sees only authenticated ciphertext.
 | Layer | Technology | Purpose |
 | --- | --- | --- |
 | **Web & API** | Next.js `16.4.6` (App Router, standalone), React `19.3`, TypeScript, Tailwind CSS v4 | UI & Node.js REST API (`src/app/api/*`) in a single deployable server |
-| **Database** | PostgreSQL 17 + Drizzle ORM (`drizzle-orm`) | Users, sessions, RBAC, courses, stream, assignments, grades, attendance, branding |
+| **Database** | PostgreSQL 17 + Drizzle ORM (`drizzle-orm`) | Users, sessions, RBAC, courses, stream, assignments, grades, attendance, recordings, notifications, audit log |
+| **Recording** | Host browser: canvas + WebAudio + `MediaRecorder` (WebM VP8/Opus); server: `ffmpeg -c copy` | Records meetings and lectures without the server ever holding the meeting key |
+| **File Storage** | Local disk (`/app/data`) or any S3-compatible bucket (`@aws-sdk/client-s3`) | Recordings and uploaded logos; switched with `STORAGE_DRIVER` |
 | **Media SFU & TURN** | LiveKit Server `v1.13.11` + built-in TURN | WebRTC media routing, simulcast, dynacast, waiting rooms, webhooks |
 | **HTTPS / Reverse Proxy** | Caddy `2.11.9` (production) | Automatic TLS certificates; routes `/rtc`, `/twirp` to LiveKit and `/` to Next.js |
 | **Frame Interception** | `RTCRtpScriptTransform` + Web Worker (`e2ee.worker.ts`) | Off-main-thread per-frame encryption/decryption |
 | **Ciphers** | WebCrypto `AES-256-GCM`; libsodium WASM `XChaCha20-Poly1305` | Authenticated Encryption with Associated Data (AEAD) |
 | **Key Exchange** | URL `#fragment` + `PBKDF2-SHA256` (310,000 rounds) + `HKDF` | Zero-server-knowledge key derivation & 12-digit safety code |
 | **Encrypted Chat** | `AES-256-GCM` over LiveKit Data Channel | End-to-end encrypted text chat |
-| **White-Label Branding** | `sharp` + Perceptual OKLCH Quantizer | Extracts WCAG AA Light/Dark theme palettes from uploaded institute logos |
+| **Interface** | ERP-consistent theme: official DAU logos, Montserrat (`next/font`), charcoal + coral-red tokens in `globals.css` | Matches the college ERP; light default, dark via one toggle |
 
 ---
 
@@ -118,10 +120,14 @@ To guarantee 100% interception in `web/src/hooks/useMeeting.ts` and `web/src/cry
 
 ## 8. LMS & Database Architecture
 
-The LMS layer uses **PostgreSQL 17** and **Drizzle ORM** (`web/src/db/schema.ts`, 22 tables) with:
+The LMS layer uses **PostgreSQL 17** and **Drizzle ORM** (`web/src/db/schema.ts`, 28 tables) with:
 - **Session Auth:** `scrypt` password hashing + HMAC-SHA256 signed `lms_session` HTTP-only cookies backed by the `sessions` table (7-day TTL).
 - **RBAC:** System roles (`super_admin`, `admin`, `faculty`, `staff`, `student`) and per-course roles (`instructor`, `co_instructor`, `ta`, `student`, `auditor`).
-- **Auto-Attendance:** LiveKit webhooks (`POST /api/webhooks/livekit`) verified via `WebhookReceiver` update `attendance_records` with `joined_at`, `left_at`, and `duration_seconds`.
+- **Accounts:** no public sign-up; admins create users (single or CSV), each with an individual one-time password that must be changed at first sign-in; admins can reset passwords; an audit log records sign-ins and administrative actions.
+- **Key-safe live classes:** the teacher's browser creates and keeps the meeting key; the student link is shared outside the LMS, and every content API rejects text containing a meeting key (`lib/meeting-key-guard.ts`), so keys never reach the database.
+- **Recording:** the host's browser composes the call, records it and uploads 10-second pieces (`/api/recordings/*`); the server joins them with `ffmpeg` and stores them on disk or S3. Saved recordings are protected by LMS permissions, not by E2EE (see [recordings.md](recordings.md)).
+- **Notifications:** enrolment, announcements, assignments, grades and ready recordings (`/api/notifications`).
+- **Attendance:** manual registers today. LiveKit webhooks (`POST /api/webhooks/livekit`, verified via `WebhookReceiver`) are implemented to fill `attendance_records`, but are **not active yet**: LiveKit's webhook must be configured, and meeting tokens for signed-in course members must use the user id as the LiveKit identity (today they are random).
 
 ---
 

@@ -143,6 +143,57 @@ After the app was generalised from "classes" to all institutional meetings (§5 
 | Create **Lecture**: participant token | ✅ waiting = true, `canSubscribe` = false until admitted; host not waiting |
 | Meeting participant token | ✅ sources = camera, microphone, screen_share, screen_share_audio |
 
+## 6c. Encryption bypass check (Chrome late attach)
+
+Frames counted through the E2EE worker in 3 seconds, with the transform attached when the
+sender/receiver is created ("early") versus after the connection was negotiated ("late"):
+
+| Direction | Early | Late |
+| --- | --- | --- |
+| Sending | 134 frames | **0** |
+| Receiving | 156 frames | **0** |
+
+A late attach raises no error, yet Chrome never calls the worker, so plain video would leave while
+the interface says "encrypted". The app therefore attaches the transform at creation, exactly once
+per stream, and the Diagnostics panel shows per-stream frame counts so any bypass is visible.
+
+## 6d. LMS and access control
+
+Scripted API tests (real HTTP requests with separate admin, two faculty and several student
+sessions) plus browser walkthroughs, Dec 2026:
+
+| Test | Result |
+| --- | --- |
+| Full course flow: create course, enrol (single, bulk, cohort), announcement, comment, material, assignment, submission, grading, attendance | ✅ |
+| Faculty A opens, edits or grades Faculty B's course | ✅ refused (403/404) |
+| Student opens a course they are not enrolled in, or another student's submission | ✅ refused |
+| Student creates a meeting (`POST /api/meetings`) or starts a recording | ✅ refused (403) |
+| Score above an assignment's maximum | ✅ rejected (was accepted before the fix) |
+| CSV import: each user gets a different one-time password; duplicates skipped and counted correctly | ✅ (all imported users shared one default password before the fix) |
+| First sign-in with a one-time password forces `/change-password`; weak passwords and passwords containing the name are refused | ✅ |
+| Admin password reset signs the user out everywhere | ✅ |
+| Login `?next=https://evil.example` | ✅ stays on the site (open redirect fixed) |
+| Post a meeting invite link (`#key=…`) in the stream, a comment, an assignment, a material or a submission | ✅ refused with an explanation |
+| After running live classes and recordings, search a full database dump for meeting keys | ✅ none found |
+| Sign-ins, failed sign-ins and admin actions appear in `/admin/security` | ✅ |
+
+## 6e. Recording and storage
+
+| Test | Result |
+| --- | --- |
+| Host records a 2-person call with screen share; stop; open the player | ✅ file ready a few seconds after stopping; `ffprobe` shows duration and index; seeking works |
+| Participants see the **Recording** label (including someone joining later) | ✅ |
+| Host ends the meeting while recording | ✅ recording finalised and saved |
+| Tab closed mid-recording / no stop request | ✅ `sendBeacon` finish; otherwise finalised automatically after 10 minutes |
+| Recorder produced no data at first (audio paused because it was not started by a click) | Fixed: audio starts on the click; the host is warned if no data arrives |
+| Course recording visible to enrolled students, hidden from others; delete by recorder/teacher/admin only | ✅ |
+| Same flow with `STORAGE_DRIVER=s3` against an S3-compatible server (SeaweedFS in Docker) | ✅ upload, playback with seeking, delete |
+
+## 6f. Code checks
+
+After every change: TypeScript type check (`tsc --noEmit`), ESLint, and a full production Docker build
+of the web image, all clean. Browser checks of every page in light and dark mode.
+
 ## 7. Known gaps to test with real devices
 
 - Microphone audio (Opus, 1-byte clear header) was not exercised: the test browser blocks

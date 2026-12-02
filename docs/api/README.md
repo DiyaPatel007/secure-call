@@ -4,7 +4,8 @@ All API routes live under `web/src/app/api/` and are served from `/api/*`.
 
 - **Authentication:** Protected LMS endpoints require an HTTP-only `lms_session` cookie issued by `POST /api/auth/login`.
 - **Meeting Moderation:** Live meeting moderation endpoints use the HMAC-SHA256 `hostKey` issued when creating a meeting or live course session.
-- **Content-Type:** JSON (`application/json`) unless noted otherwise (e.g., `multipart/form-data` for logo upload, `text/calendar` for `.ics`).
+- **Content-Type:** JSON (`application/json`) unless noted otherwise (e.g., `multipart/form-data` for logo upload, `text/calendar` for `.ics`, raw bytes for recording pieces).
+- **Meeting keys are refused:** every endpoint that stores text (stream posts and edits, comments, materials, assignments, submissions) returns `400` with an explanation if the content contains a meeting invite key (`#key=…`), so E2EE keys can never be saved in the database (`lib/meeting-key-guard.ts`).
 
 ---
 
@@ -14,7 +15,8 @@ All API routes live under `web/src/app/api/` and are served from `/api/*`.
 Authenticate with email or username and password. Sets the HTTP-only `lms_session` cookie (7-day TTL).
 - **Body:** `{ "identifier": "admin@dau.ac.in", "password": "..." }`
 - **Response (`200`):** `{ "user": { "id", "email", "username", "fullName", "role", "themePreference" } }`
-- **Errors:** `400` invalid input, `401` invalid credentials, `403` account not `active`.
+- **Errors:** `400` invalid input, `401` invalid credentials, `403` account not `active`. Successful and failed sign-ins are written to the audit log.
+- If the user still has a one-time password (`mustChangePassword`), the LMS pages redirect them to `/change-password`.
 
 ### `POST /api/auth/logout`
 Deletes the current session from PostgreSQL and clears `lms_session`.
@@ -195,7 +197,7 @@ Generates and downloads an RFC 5545 `text/calendar` (`dau-lms-calendar.ics`) fee
 ## 6. Standalone E2EE Meetings & LiveKit Integration
 
 ### `POST /api/meetings`
-Creates an instant E2EE LiveKit room without requiring an LMS course.
+Creates an instant E2EE LiveKit room without requiring an LMS course. **Requires a signed-in non-student** (`401` if signed out, `403` for students or users who have not yet changed their one-time password). Logged in the audit log.
 - **Body:** `{ "title"?: "...", "kind"?: "lecture" | "meeting", "waitingRoom"?: boolean }`
 - **Response (`200`):** `{ "room": "abc-defg-hij", "hostKey": "...", "title": "...", "kind": "..." }`
 
@@ -215,4 +217,47 @@ Issues a signed LiveKit JWT access token. **Never receives the E2EE `#key` secre
 - **Supported `action` values:** `admit`, `admitAll`, `deny`, `remove`, `mute`, `muteAll`, `lowerHand`, `lowerAllHands`, `setWaitingRoom`, `setEveryoneCanShare`, `end`.
 
 ### `POST /api/webhooks/livekit`
-Receives signed LiveKit webhook events (`WebhookReceiver`). Processes `participant_joined` and `participant_left` to automatically record attendance durations in `attendance_records`.
+Receives signed LiveKit webhook events (`WebhookReceiver`). Handles `participant_joined` and `participant_left` to record attendance durations in `attendance_records`.
+**Not active yet:** LiveKit's `webhook` section must be configured on the server, and the handler matches the participant identity to a user id, while `/api/token` currently issues random identities. Until tokens for signed-in course members carry the user id, attendance is marked manually.
+
+---
+
+## 7. Recordings
+
+The host's browser records the meeting and uploads it in pieces; see [recordings.md](../recordings.md).
+
+### `POST /api/recordings`
+Start a recording. Requires a signed-in non-student who is the meeting host.
+- **Body:** `{ "room": "abc-defg-hij", "hostKey": "<32 chars>" }`
+- **Response (`201`):** `{ "id", "maxChunkBytes", "maxBytes" }`. Sets `recording: true` in the room metadata so every participant sees the indicator.
+- **Errors:** `401` signed out, `403` student or not the host, `404` meeting not running, `409` already recording.
+
+### `PUT /api/recordings/:id/chunks/:index`
+Upload one piece (raw WebM bytes, about 10 s each; up to 50 MB per piece). Only the recorder, only while recording.
+- **Errors:** `400` bad index or empty piece, `404` not found, `409` recording already ended, `413` piece too large or total size limit (`RECORDING_MAX_MB`) reached.
+
+### `POST /api/recordings/:id/finish`
+Stop the recording (also sent with `navigator.sendBeacon` when the tab closes).
+- **Body:** `{ "durationSeconds"?: number }`
+- **Response (`200`):** `{ "ok": true, "status": "processing" }`. The server then joins the pieces with `ffmpeg -c copy` and marks the recording `ready` (or `failed`). Recordings left unfinished are finalised automatically after 10 minutes without a new piece.
+
+### `GET /api/recordings`
+List recordings the user may watch (`?courseId=<uuid>` to filter): course recordings for enrolled members, meeting recordings for the recorder, everything for admins.
+- **Response (`200`):** `{ "recordings": [{ "id", "title", "kind", "status", "sizeBytes", "durationSeconds", "startedAt", "courseId", "courseCode", "courseTitle", "createdByName", "canDelete" }] }`
+
+### `GET /api/recordings/:id/media`
+Stream the video (`video/webm`) with HTTP `Range` support for seeking; `?download=1` downloads it. `404` if the user may not watch it, `409` if it is not ready.
+
+### `DELETE /api/recordings/:id`
+Delete a recording (recorder, the course's teachers, or admins). `409` while it is still recording.
+
+---
+
+## 8. Notifications
+
+### `GET /api/notifications`
+The 20 newest notifications for the signed-in user (enrolment, announcements, assignments, grades, ready recordings).
+- **Response (`200`):** `{ "notifications": [...], "unread": number }`
+
+### `PATCH /api/notifications`
+Mark all of the user's notifications as read. **Response (`200`):** `{ "ok": true }`

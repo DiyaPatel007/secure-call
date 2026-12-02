@@ -17,17 +17,29 @@ DAU LMS & Secure Call combines a modern daily teaching workflow (course streams,
 
 ### 2. Full-Featured Learning Management System (LMS)
 - **Course Workspace:** Course Stream (announcements, pinned posts, discussions, comments), Classwork (topics, materials, assignments with `file_upload`, `rich_text`, `url`, `code_snippet`, `in_person`, or `mixed` modes), Roster, Gradebook Matrix, and Attendance Register.
-- **Live Class Integration & Auto-Attendance:** Faculty launch E2EE live lectures directly from a course. LiveKit webhooks (`POST /api/webhooks/livekit`) automatically log student `joined_at`, `left_at`, and `duration_seconds` into PostgreSQL.
+- **Live Classes (key-safe):** Faculty start E2EE live lectures from a course. The meeting key is created and kept in the teacher's browser and the student link is shared outside the LMS (class group, college e-mail); the server rejects any post, comment, assignment or submission that contains a meeting key, so keys never reach the database.
+- **Attendance:** Manual attendance registers per session. Automatic attendance from live classes is implemented in `POST /api/webhooks/livekit` but **not yet switched on**: it needs LiveKit's webhook configured on the server (see [docs/deployment.md](docs/deployment.md)).
 - **Calendar & Notifications:** Integrated LMS calendar with downloadable `.ics` feeds (`GET /api/calendar/ics`) and in-app notifications for enrollments, announcements, assignments, and grades.
 
-### 3. White-Label Branding & Automatic OKLCH Theme Engine
-- **Logo-to-Theme Extraction:** Upload an institutional logo in the Admin Console and `sharp` automatically extracts perceptual **OKLCH** color swatches and generates WCAG AA (`>= 4.5:1` contrast) **Light** and **Dark** theme token sets.
-- **Zero-FOUC Persistence:** Pre-hydration theme loading from `localStorage` paired with per-user database preference syncing (`light`, `dark`, `system`).
+### 3. College Look (ERP-Consistent Interface)
+- **Matches the college ERP:** official DAU logos, charcoal menu bar, coral-red accent, Montserrat typeface, near-square components, campus photo on the login page (`web/public/login-bg.jpg`).
+- **Light and dark modes** with a single toggle; light is the default. The theme is applied before the page paints (no flash).
+- **Branding page:** the Admin Console can upload a logo and extract an OKLCH palette with `sharp`; the palette is saved, but the interface currently uses the ERP colours defined in `web/src/app/globals.css` (applying saved palettes automatically is future work).
 
 ### 4. Institutional Admin Console & RBAC
 - **Role-Based Access Control:** `super_admin`, `admin`, `faculty`, `staff`, and `student` system roles, plus per-course roles (`instructor`, `co_instructor`, `ta`, `student`, `auditor`).
 - **Bulk Operations:** CSV user import (`POST /api/admin/users/import`), cohort-based course enrollment, and single/batch user provisioning.
-- **Security & Audit Logs:** Immutable audit trail of administrative and security events (`/admin/security`).
+- **Security & Audit Logs:** sign-ins, failed sign-ins, password changes and administrative actions with who, when and IP address (`/admin/security`).
+
+### 5. Recording (Meetings & Lectures)
+- The **host's browser** records (the server only sees ciphertext): screen share + speaker or camera grid on a 1280×720 canvas, all audio mixed, WebM (VP8/Opus), uploaded every 10 s; the server joins the pieces and makes them seekable with `ffmpeg -c copy`.
+- Everyone sees a **Recording** indicator. Course recordings are visible to enrolled members; meeting recordings to the recorder; admins see all.
+- **Storage:** server disk now, any **S3-compatible** cloud later by setting `STORAGE_DRIVER=s3` (no code change). Details: [docs/recordings.md](docs/recordings.md).
+- Saved recordings are **not** end-to-end encrypted (stored behind LMS logins); the live meeting is.
+
+### 6. Account Security
+- No public sign-up: admins create accounts (single or CSV). Every new user gets an **individual one-time password** and must choose their own password at first sign-in (`/change-password`); admins can reset forgotten passwords.
+- Passwords hashed with scrypt; HTTP-only session cookies stored as HMAC hashes; only staff can create meetings; production refuses to start with public development secrets.
 
 ---
 
@@ -112,15 +124,17 @@ secure-call/
 ├── infra/                      # Production & dev infra (Caddy HTTPS, LiveKit, TURN, Compose)
 ├── docs/                       # Complete product, admin, API, and architecture documentation
 │   ├── README.md               # Documentation index
+│   ├── recordings.md           # Recording design, permissions, local/S3 storage
+│   ├── report/                 # IEEE-format project report (report.tex + report.pdf)
 │   ├── ADMIN_MANUAL.md         # Quick-Access Admin & Operations Manual
 │   ├── architecture.md         # E2EE + SFU + LMS system architecture & threat model
-│   ├── lms.md                  # LMS features, OKLCH branding engine & DB schema
+│   ├── lms.md                  # LMS features, roles, DB schema, live classes, recordings
 │   ├── deployment.md           # Production deployment, Caddy, TURN & capacity guide
 │   ├── message-contract.md     # Main thread <-> E2EE Web Worker protocol
 │   ├── validation.md           # Functional, security, performance & 300-user load tests
 │   ├── api/README.md           # Full REST API reference
-│   ├── guide/                  # Formal LaTeX/PDF E2EE engineering guide
-│   └── presentation/           # Beamer defense slide deck
+│   ├── guide/                  # Formal LaTeX/PDF engineering guide (covers the E2EE engine)
+│   └── presentation/           # Earlier Beamer slides (superseded by the 15-slide project deck)
 └── web/                        # Next.js 16 + React 19 + TypeScript application
     ├── Dockerfile              # Multi-stage Node 24 Alpine standalone image
     ├── entrypoint.sh           # Auto-runs Drizzle schema push & seed on container boot
@@ -129,9 +143,9 @@ secure-call/
         │   └── api/            # Node.js REST API routes & LiveKit webhook handler
         ├── components/         # UI components (Admin, LMS, Meeting, Layout, Theme)
         ├── crypto/             # Zero-dependency E2EE Web Worker, ciphers, frame format & keys
-        ├── db/                 # Drizzle ORM schema (22 tables), pool & seed script
-        ├── hooks/              # useMeeting (LiveKit + E2EE wiring) & performance monitor
-        ├── lib/                # Session auth, course RBAC, OKLCH color extractor
+        ├── db/                 # Drizzle ORM schema (28 tables), pool & seed script
+        ├── hooks/              # useMeeting (LiveKit + E2EE), useRecorder (in-browser recording), performance monitor
+        ├── lib/                # Session auth, passwords, course RBAC, audit log, storage (disk/S3), recordings
         └── server/             # Server-only LiveKit room/token/host-key utilities
 ```
 
@@ -156,14 +170,15 @@ secure-call/
 
 | Document | Audience | Description |
 | --- | --- | --- |
+| **[Project Report (IEEE format)](docs/report/report.pdf)** | Examiners & Readers | 7-page IEEE-style report: design, implementation, testing, results, future work |
 | **[Recording Meetings & Lectures](docs/recordings.md)** | Everyone | How recording works with E2EE, who can watch, local vs. S3 cloud storage settings |
 | **[Admin Quick-Access Manual](docs/ADMIN_MANUAL.md)** | Site Administrators & IT | Step-by-step guide to controlling users, courses, branding, academics, and security logs |
 | **[System Architecture](docs/architecture.md)** | Engineers & Security Auditors | Deep dive into `RTCRtpScriptTransform`, frame format, PBKDF2/HKDF, Chrome timing pitfall, and threat model |
-| **[LMS & White-Label Guide](docs/lms.md)** | Engineers & Product Owners | Database schema, OKLCH palette extraction, RBAC, and LiveKit auto-attendance |
-| **[REST API Reference](docs/api/README.md)** | Integrators & Developers | Complete endpoint reference for Auth, Admin, Courses, Assignments, Attendance, and Meetings |
+| **[LMS Guide](docs/lms.md)** | Engineers & Product Owners | Database schema, roles, live classes, recordings, notifications, account security |
+| **[REST API Reference](docs/api/README.md)** | Integrators & Developers | Endpoints for Auth, Admin, Courses, Assignments, Attendance, Meetings, Recordings and Notifications |
 | **[Production Deployment Guide](docs/deployment.md)** | DevOps & SysAdmins | Single-server HTTPS deployment with Caddy, LiveKit, TURN, firewall rules, and 300+ user sizing |
 | **[Worker Message Contract](docs/message-contract.md)** | Frontend / Crypto Engineers | Type-safe message passing between the main thread and `e2ee.worker.ts` |
-| **[Validation & Benchmarks](docs/validation.md)** | Evaluators & QA | Measured crypto latency (~0.22 ms), bandwidth overhead, and 300-participant load test results |
+| **[Validation & Benchmarks](docs/validation.md)** | Evaluators & QA | All tests: calls, encryption, speed, 300-user load test, recording, S3, LMS access control |
 | **[Web App Developer README](web/README.md)** | Frontend / Backend Devs | Local setup, Next.js build details, and developer scripts |
 
 ---
