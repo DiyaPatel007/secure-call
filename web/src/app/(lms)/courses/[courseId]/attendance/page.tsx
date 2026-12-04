@@ -72,6 +72,9 @@ export default async function CourseAttendancePage({
               sessionId: attendanceRecords.sessionId,
               studentId: attendanceRecords.studentId,
               status: attendanceRecords.status,
+              joinedAt: attendanceRecords.joinedAt,
+              leftAt: attendanceRecords.leftAt,
+              durationSeconds: attendanceRecords.durationSeconds,
             })
             .from(attendanceRecords)
             .where(inArray(attendanceRecords.sessionId, sessionIds))
@@ -80,6 +83,9 @@ export default async function CourseAttendancePage({
               sessionId: attendanceRecords.sessionId,
               studentId: attendanceRecords.studentId,
               status: attendanceRecords.status,
+              joinedAt: attendanceRecords.joinedAt,
+              leftAt: attendanceRecords.leftAt,
+              durationSeconds: attendanceRecords.durationSeconds,
             })
             .from(attendanceRecords)
             .where(
@@ -102,7 +108,11 @@ export default async function CourseAttendancePage({
         startedAt: s.startedAt.toISOString(),
         endedAt: s.endedAt ? s.endedAt.toISOString() : null,
       }))}
-      initialRecords={records}
+      initialRecords={records.map((r) => ({
+        ...r,
+        joinedAt: r.joinedAt?.toISOString() ?? null,
+        leftAt: r.leftAt?.toISOString() ?? null,
+      }))}
       students={students}
       activeLive={
         liveRows[0]

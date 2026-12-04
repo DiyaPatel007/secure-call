@@ -2,6 +2,40 @@
 
 This document explains how **DAU LMS & Secure Call** works end to end — covering both the **zero-knowledge E2EE video conferencing engine** and the **PostgreSQL-backed Learning Management System (LMS)**.
 
+## Architecture at a Glance: Client–Server with Two Planes
+
+![System architecture](diagrams/architecture.png)
+
+The system is a client–server design split into two **planes** that never share a path:
+
+- **Control plane (pages, API, data):** browser → Caddy (HTTPS) → Next.js server → PostgreSQL and file storage
+  (disk or S3). The Next.js server holds all LMS and meeting rules; the browser never talks to the database or
+  storage directly.
+- **Media plane (calls):** browser → LiveKit SFU → other browsers over WebRTC. Every frame is encrypted in the
+  sender's browser and decrypted in the receivers' browsers, so the SFU forwards ciphertext it cannot read.
+- **The meeting key** goes from browser to browser only (the `#key=` fragment of the invite link). Neither the
+  Next.js server nor LiveKit ever receives it.
+- **Between the servers:** the Next.js server drives LiveKit through its room API (create, admit, end), and
+  LiveKit reports joins and leaves back through **signed webhooks**, which fill live-class attendance.
+
+Why two planes: an SFU is needed for large classes (one upload per sender), but routing media through the
+server that also stores LMS data would put the key and the media in the same place. Keeping them apart lets the
+LMS be an ordinary, well-protected web application while calls stay end-to-end encrypted.
+
+### Diagrams
+
+All diagrams are in [diagrams/](diagrams/) as editable SVG plus PNG:
+
+| Diagram | File |
+| --- | --- |
+| System architecture | [architecture.svg](diagrams/architecture.svg) |
+| Flow 1: sign-in and session | [flow-login.svg](diagrams/flow-login.svg) |
+| Flow 2: live class, key sharing, automatic attendance | [flow-live-class.svg](diagrams/flow-live-class.svg) |
+| Flow 3: assignment upload, grading, notification | [flow-assignment.svg](diagrams/flow-assignment.svg) |
+| Flow 4: recording a live class | [flow-recording.svg](diagrams/flow-recording.svg) |
+| Flow 5: path of one encrypted frame | [flow-frame-path.svg](diagrams/flow-frame-path.svg) |
+| Database (ER diagram) | [er-diagram.svg](diagrams/er-diagram.svg) |
+
 ---
 
 ## 1. The E2EE Problem & Solution
@@ -120,14 +154,18 @@ To guarantee 100% interception in `web/src/hooks/useMeeting.ts` and `web/src/cry
 
 ## 8. LMS & Database Architecture
 
-The LMS layer uses **PostgreSQL 17** and **Drizzle ORM** (`web/src/db/schema.ts`, 28 tables) with:
+The LMS layer uses **PostgreSQL 17** and **Drizzle ORM** (`web/src/db/schema.ts`, 31 tables) with:
 - **Session Auth:** `scrypt` password hashing + HMAC-SHA256 signed `lms_session` HTTP-only cookies backed by the `sessions` table (7-day TTL).
 - **RBAC:** System roles (`super_admin`, `admin`, `faculty`, `staff`, `student`) and per-course roles (`instructor`, `co_instructor`, `ta`, `student`, `auditor`).
 - **Accounts:** no public sign-up; admins create users (single or CSV), each with an individual one-time password that must be changed at first sign-in; admins can reset passwords; an audit log records sign-ins and administrative actions.
 - **Key-safe live classes:** the teacher's browser creates and keeps the meeting key; the student link is shared outside the LMS, and every content API rejects text containing a meeting key (`lib/meeting-key-guard.ts`), so keys never reach the database.
 - **Recording:** the host's browser composes the call, records it and uploads 10-second pieces (`/api/recordings/*`); the server joins them with `ffmpeg` and stores them on disk or S3. Saved recordings are protected by LMS permissions, not by E2EE (see [recordings.md](recordings.md)).
-- **Notifications:** enrolment, announcements, assignments, grades and ready recordings (`/api/notifications`).
-- **Attendance:** manual registers today. LiveKit webhooks (`POST /api/webhooks/livekit`, verified via `WebhookReceiver`) are implemented to fill `attendance_records`, but are **not active yet**: LiveKit's webhook must be configured, and meeting tokens for signed-in course members must use the user id as the LiveKit identity (today they are random).
+- **Notifications:** enrolment, announcements, assignments, published quizzes, grades and ready recordings (`/api/notifications`).
+- **Course files:** uploads for materials, assignments and submissions go through the same storage layer as recordings (`files/<courseId>/<fileId>`), with a type whitelist and sandboxed downloads.
+- **Quizzes:** questions are sent to a student only during an attempt, answers are marked on the server, and correct answers are revealed only when the student has no attempts left or the quiz is past due.
+- **Progress and badges:** computed on request from submissions, quiz attempts and attendance (`lib/gamification.ts`), so nothing extra is stored.
+- **Attendance:** manual registers plus **automatic attendance for live classes**. Signed-in course members get the LiveKit identity `u_<userId>`; LiveKit's signed webhooks (`POST /api/webhooks/livekit`, verified via `WebhookReceiver`) record joins, leaves and time in class in `attendance_records` (present within 10 minutes, otherwise late). The webhook carries only identities and times, never media or keys.
+- **Teacher analytics:** computed on request from submissions, quiz attempts and attendance (`lib/analytics.ts`); flags students with missing work, low attendance or low scores.
 
 ---
 
@@ -140,6 +178,7 @@ The LMS layer uses **PostgreSQL 17** and **Drizzle ORM** (`web/src/db/schema.ts`
 
 **Known limitations (by design / future roadmap):**
 - **Metadata:** The SFU and web server still observe room membership, join/leave timestamps, and packet sizes.
+- **LMS content is not E2EE:** notes, course files and quiz answers are protected by LMS permissions on the server (like recordings).
 - **Shared Room Key:** All participants in a room derive the same key; a participant with the link can forward it or spoof frames from another member (mitigable with per-sender MLS/signatures in future work).
 - **No Automatic Mid-Call Key Rotation:** `keyIndex` is reserved in the frame trailer for future key rotation when participants leave.
 - **Endpoint / Web Server Trust:** Inherent to web-based E2EE, a compromised client device or maliciously modified JS bundle could exfiltrate keys.

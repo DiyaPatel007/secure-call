@@ -5,7 +5,7 @@ All API routes live under `web/src/app/api/` and are served from `/api/*`.
 - **Authentication:** Protected LMS endpoints require an HTTP-only `lms_session` cookie issued by `POST /api/auth/login`.
 - **Meeting Moderation:** Live meeting moderation endpoints use the HMAC-SHA256 `hostKey` issued when creating a meeting or live course session.
 - **Content-Type:** JSON (`application/json`) unless noted otherwise (e.g., `multipart/form-data` for logo upload, `text/calendar` for `.ics`, raw bytes for recording pieces).
-- **Meeting keys are refused:** every endpoint that stores text (stream posts and edits, comments, materials, assignments, submissions) returns `400` with an explanation if the content contains a meeting invite key (`#key=…`), so E2EE keys can never be saved in the database (`lib/meeting-key-guard.ts`).
+- **Meeting keys are refused:** every endpoint that stores text (stream posts and edits, comments, materials, assignments, submissions, quizzes, notes) returns `400` with an explanation if the content contains a meeting invite key (`#key=…`), so E2EE keys can never be saved in the database (`lib/meeting-key-guard.ts`).
 
 ---
 
@@ -217,8 +217,12 @@ Issues a signed LiveKit JWT access token. **Never receives the E2EE `#key` secre
 - **Supported `action` values:** `admit`, `admitAll`, `deny`, `remove`, `mute`, `muteAll`, `lowerHand`, `lowerAllHands`, `setWaitingRoom`, `setEveryoneCanShare`, `end`.
 
 ### `POST /api/webhooks/livekit`
-Receives signed LiveKit webhook events (`WebhookReceiver`). Handles `participant_joined` and `participant_left` to record attendance durations in `attendance_records`.
-**Not active yet:** LiveKit's `webhook` section must be configured on the server, and the handler matches the participant identity to a user id, while `/api/token` currently issues random identities. Until tokens for signed-in course members carry the user id, attendance is marked manually.
+Receives LiveKit webhook events, verified with `WebhookReceiver` (signed JWT with a hash of the body; anything else gets `401`). Used for automatic attendance:
+- `participant_joined` (not for people in the waiting room): creates or reopens the student's `attendance_records` row, `present` within 10 minutes of the start, otherwise `late`.
+- `participant_left`: sets `leftAt` and adds to `durationSeconds`.
+- `room_finished`: closes open records, sets the attendance session's `endedAt`, marks the live class ended.
+
+Only identities of the form `u_<userId>` that belong to an active student of the course are counted. `/api/token` issues that identity to a signed-in member of the course while its live class is running; everyone else gets a random identity. `POST /api/moderate` with `admit` also marks the admitted student as joined. Returns `500` if the database write fails, so LiveKit retries.
 
 ---
 
@@ -256,8 +260,81 @@ Delete a recording (recorder, the course's teachers, or admins). `409` while it 
 ## 8. Notifications
 
 ### `GET /api/notifications`
-The 20 newest notifications for the signed-in user (enrolment, announcements, assignments, grades, ready recordings).
+The 20 newest notifications for the signed-in user (enrolment, announcements, assignments, published quizzes, grades, ready recordings).
 - **Response (`200`):** `{ "notifications": [...], "unread": number }`
 
 ### `PATCH /api/notifications`
 Mark all of the user's notifications as read. **Response (`200`):** `{ "ok": true }`
+
+---
+
+## 9. Course Files
+
+### `GET /api/courses/:courseId/files`
+Files attached to a material, an assignment, or submissions.
+- **Query:** `materialId=…` or `assignmentId=…`, optional `purpose=material|assignment|submission`.
+- Students only receive **their own** submission files. **Response (`200`):** `{ "files": [{ "id", "fileName", "contentType", "sizeBytes", "uploadedBy", "createdAt" }] }`
+
+### `POST /api/courses/:courseId/files`
+Upload one file (`multipart/form-data`: `file`, `purpose`, `materialId` or `assignmentId`).
+- `material` / `assignment`: teachers only. `submission`: the student, for their own submission.
+- **Errors:** `413` larger than `UPLOAD_MAX_MB`, `415` type not allowed (HTML, SVG, executables…), `409` submission already returned.
+- **Response (`201`):** `{ "file": {...} }`
+
+### `GET /api/files/:fileId`
+Download a file (course members only; submission files only to their student and teachers). Sent with
+`X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`; only PDF/PNG/JPEG are shown inline.
+
+### `DELETE /api/files/:fileId`
+The uploader or a course teacher. `409` for a file on a returned submission. **Response:** `{ "deleted": true }`
+
+---
+
+## 10. Quizzes
+
+### `GET /api/courses/:courseId/quizzes`
+The course's quizzes. Students see only published ones, with their attempts used and best score.
+
+### `POST /api/courses/:courseId/quizzes`
+Teachers. **Body:** `{ "title", "instructions"?, "timeLimitMinutes"?, "attemptsAllowed", "dueAt"?, "publish"?: boolean,
+"questions": [{ "type": "mcq_single" | "true_false", "prompt", "options": [2–6 strings], "correctIndex", "points" }] }`.
+Publishing notifies enrolled students. **Response (`201`):** `{ "quiz": {...} }`
+
+### `GET /api/quizzes/:quizId`
+Teachers: the quiz with questions and answers plus every attempt. Students: the quiz settings and their own
+attempts; questions without answers only during an open attempt; the review with correct answers only when no
+attempts are left or the due date has passed.
+
+### `PUT /api/quizzes/:quizId`
+Teachers: update settings and questions (same body as create). Questions are kept unchanged once an attempt
+exists. **Response:** `{ "ok": true, "questionsLocked": boolean }`
+
+### `PATCH /api/quizzes/:quizId` · `DELETE /api/quizzes/:quizId`
+Teachers: `{ "published": true | false }` publishes a draft (students are notified the first time) or hides it again; `DELETE` removes the quiz and its attempts.
+
+### `POST /api/quizzes/:quizId/attempts`
+Students: start an attempt, or resume the open one. `409` when no attempts are left or the quiz is past due.
+**Response:** `{ "attemptId" }`
+
+### `POST /api/quiz-attempts/:attemptId`
+Save or submit answers. **Body:** `{ "answers": { "<questionId>": optionIndex }, "submit"?: boolean }`.
+After the time limit (plus 60 s grace) new answers are ignored and the attempt is marked with what was saved.
+**Response:** `{ "saved": true }` or `{ "submitted": true, "score", "total", "timeUp" }`
+
+---
+
+## 11. Personal Notes
+
+### `GET /api/notes` · `POST /api/notes`
+The signed-in user's own notes (optional `?courseId=`). `POST` body: `{ "title", "bodyMd", "courseId"? }`
+(the course must be one the user belongs to).
+
+### `PATCH /api/notes/:noteId` · `DELETE /api/notes/:noteId`
+Owner only (others get `404`). Same body as create.
+
+---
+
+## 12. Analytics
+
+The teacher analytics page (`/courses/:courseId/analytics`) is a server-rendered page, not a JSON API: it reads
+the database directly through `lib/analytics.ts` and is available only to the course's teachers.

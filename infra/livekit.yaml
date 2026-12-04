@@ -18,5 +18,12 @@ room:
 keys:
   devkey: dev-only-secret-change-me-before-deploying-0001
 
+# Tells the web app when people join and leave (automatic attendance for live classes).
+# Requests are signed with the key above. "web" is the web container in docker-compose.yml.
+webhook:
+  api_key: devkey
+  urls:
+    - http://web:3000/api/webhooks/livekit
+
 logging:
   level: info

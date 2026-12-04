@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { assignments, courseEnrollments, submissions, users } from "@/db/schema";
+import { assignments, courseEnrollments, quizAttempts, quizQuestions, quizzes, submissions, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCourseAccess } from "@/lib/auth/course-access";
 import { CourseGradesClient } from "@/components/lms/CourseGradesClient";
@@ -82,6 +82,37 @@ export default async function CourseGradesPage({
           ),
   ]);
 
+  // Published quizzes appear as gradebook columns, scored by each student's best attempt.
+  const [courseQuizzes, quizTotals, bestAttempts] = await Promise.all([
+    db
+      .select({ id: quizzes.id, title: quizzes.title, dueAt: quizzes.dueAt })
+      .from(quizzes)
+      .where(and(eq(quizzes.courseId, courseId), isNotNull(quizzes.publishedAt)))
+      .orderBy(desc(quizzes.createdAt)),
+    db
+      .select({ quizId: quizQuestions.quizId, total: sql<number>`coalesce(sum(${quizQuestions.points}), 0)::int` })
+      .from(quizQuestions)
+      .innerJoin(quizzes, eq(quizQuestions.quizId, quizzes.id))
+      .where(eq(quizzes.courseId, courseId))
+      .groupBy(quizQuestions.quizId),
+    db
+      .select({
+        quizId: quizAttempts.quizId,
+        studentId: quizAttempts.studentId,
+        best: sql<number>`max(${quizAttempts.autoScore})::int`,
+      })
+      .from(quizAttempts)
+      .innerJoin(quizzes, eq(quizAttempts.quizId, quizzes.id))
+      .where(
+        and(
+          eq(quizzes.courseId, courseId),
+          isNotNull(quizAttempts.submittedAt),
+          access.canManage ? undefined : eq(quizAttempts.studentId, user.id),
+        ),
+      )
+      .groupBy(quizAttempts.quizId, quizAttempts.studentId),
+  ]);
+
   const initialCells: Record<
     string,
     {
@@ -101,6 +132,15 @@ export default async function CourseGradesPage({
     };
   }
 
+  for (const b of bestAttempts) {
+    initialCells[`${b.studentId}:quiz:${b.quizId}`] = {
+      submissionId: null,
+      status: "returned",
+      score: b.best,
+      feedbackMd: "Quiz, graded automatically (best attempt).",
+    };
+  }
+
   return (
     <CourseGradesClient
       canManage={access.canManage}
@@ -109,7 +149,16 @@ export default async function CourseGradesPage({
         title: a.title,
         maxPoints: a.maxPoints,
         dueAt: a.dueAt ? a.dueAt.toISOString() : null,
-      }))}
+        kind: "assignment" as "assignment" | "quiz",
+      })).concat(
+        courseQuizzes.map((q) => ({
+          id: `quiz:${q.id}`,
+          title: `Quiz: ${q.title}`,
+          maxPoints: quizTotals.find((t) => t.quizId === q.id)?.total ?? 0,
+          dueAt: q.dueAt ? q.dueAt.toISOString() : null,
+          kind: "quiz" as const,
+        })),
+      )}
       students={studentList}
       initialCells={initialCells}
     />

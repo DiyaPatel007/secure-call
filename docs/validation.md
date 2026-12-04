@@ -32,7 +32,7 @@ after  (to SFU):   b1 15 00 90 69 b8 10 f7 dc 9c 80 6f dc 55 03 bf a7 54 59 e7 .
 
 Evidence 2, **eavesdropper demo**: a participant that joins without the key receives exactly
 what the SFU forwards and hands it to the video decoder. The result is unrecognisable block noise
-instead of the test pattern (screenshot in the presentation).
+instead of the test pattern.
 
 Evidence 3, **tampering / wrong key**: frames encrypted under another key fail the
 authentication tag and are dropped (stage 5 row above).
@@ -193,6 +193,52 @@ sessions) plus browser walkthroughs, Dec 2026:
 
 After every change: TypeScript type check (`tsc --noEmit`), ESLint, and a full production Docker build
 of the web image, all clean. Browser checks of every page in light and dark mode.
+
+## 6g. Uploads, quizzes, notes and progress
+
+A scripted end-to-end test (`63` checks, real HTTP requests with a teacher and two student sessions on a
+fresh test course, Dec 2026), plus browser walkthroughs:
+
+| Test | Result |
+| --- | --- |
+| Teacher attaches files to a material and an assignment; student downloads them byte-for-byte | ✅ |
+| Upload an `.html` file | ✅ refused (415) |
+| Download headers: `nosniff`, `Content-Security-Policy: sandbox`, non-PDF/image files as attachments | ✅ |
+| Student B lists, downloads or deletes student A's submission file; a student adds material files; an outsider opens course files | ✅ refused |
+| Quiz with an invalid answer index, or created by a student | ✅ refused |
+| Draft quiz hidden from students; publishing notifies them | ✅ |
+| Quiz attempt: questions arrive without answers, answers autosave, submit marks 3/4 correctly | ✅ |
+| Extra attempt beyond the limit; resubmitting a finished attempt; another student submitting it | ✅ refused |
+| Correct answers hidden while attempts remain, shown once none are left | ✅ |
+| Teacher changes questions after an attempt | ✅ questions kept, settings saved |
+| Another student reads or edits someone's note, or links a note to a course they are not in | ✅ refused |
+| Note containing a meeting key (`#key=…`) | ✅ refused |
+| Progress page: points match the rules (on-time work + quiz score), rank, badge; leaderboard shows "First L." only (browser) | ✅ |
+| Deleting the course removes all its stored files | ✅ |
+| All new pages load for teacher and student (classwork, quizzes, quiz editor, notes, progress) | ✅ |
+
+## 6h. Automatic attendance and teacher analytics
+
+A scripted test (`31` checks, real HTTP requests and webhooks signed with the LiveKit key, Dec 2026) and one
+run with the real LiveKit server and browsers:
+
+| Test | Result |
+| --- | --- |
+| Webhook without a signature, or signed with the wrong secret | ✅ refused (401) |
+| Token for a signed-in student of the course while its class is live | ✅ identity `u_<userId>` |
+| Token for a signed-out guest or a signed-in student of another course | ✅ random identity, never counted |
+| Student joins within 10 minutes / after 10 minutes | ✅ present / late |
+| Student still in the waiting room | ✅ not counted until admitted |
+| Repeated join report; leave and rejoin | ✅ one record, status kept, time in class adds up |
+| Teacher (host) joins, non-member joins | ✅ ignored |
+| Earlier manual "absent", then the student joins late | ✅ changed to late |
+| Room finished | ✅ open records closed with their time, session `ended_at` set; later joins ignored |
+| Student reads the register | ✅ sees only their own record |
+| Teacher opens analytics; student or outsider opens the analytics address | ✅ shown / student redirected to Progress / outsider refused |
+| Analytics content: student with 2 missing assignments flagged, 80 % average shown, live class with time in class, CSV download | ✅ |
+| **Real run:** signed-in student opens the class link → waits → host admits → present; leaves after 29 s (real LiveKit webhook) → duration 29 s; host ends → session ended | ✅ |
+
+The 63-check regression test of section 6g still passes, and `tsc` and `eslint` are clean.
 
 ## 7. Known gaps to test with real devices
 

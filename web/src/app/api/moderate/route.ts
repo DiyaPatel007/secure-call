@@ -2,6 +2,7 @@
 // Host-only actions. The host key is checked on every request.
 import { TrackSource } from "livekit-server-sdk";
 import { isHost, json, parseMeta, participantPermission, rooms } from "@/server/livekit";
+import { markJoined } from "@/lib/live-attendance";
 
 type Action =
   | "admit"
@@ -32,8 +33,11 @@ export async function POST(req: Request) {
     const meta = parseMeta(lkRoom.metadata);
     const participants = NEEDS_LIST.includes(action) ? await svc.listParticipants(room) : [];
     const others = participants.filter((p) => p.attributes?.role !== "host");
-    const admit = (id: string) =>
-      svc.updateParticipant(room, id, { attributes: { status: "admitted" }, permission: participantPermission(meta) });
+    // Being let in from the waiting room is when a student joins the class (automatic attendance).
+    const admit = async (id: string) => {
+      await svc.updateParticipant(room, id, { attributes: { status: "admitted" }, permission: participantPermission(meta) });
+      await markJoined(room, id).catch((e) => console.error("attendance on admit failed", e));
+    };
 
     switch (action) {
       case "admit":

@@ -9,6 +9,8 @@ type GradeAssignment = {
   title: string;
   maxPoints: number;
   dueAt: string | null;
+  /** Quizzes are graded automatically (best attempt) and cannot be edited here. */
+  kind?: "assignment" | "quiz";
 };
 
 type GradeStudent = {
@@ -46,7 +48,7 @@ export function CourseGradesClient({
   const [saving, setSaving] = useState(false);
 
   function openCell(student: GradeStudent, assignment: GradeAssignment) {
-    if (!canManage) return;
+    if (!canManage || assignment.kind === "quiz") return;
     const cell = cells[`${student.id}:${assignment.id}`];
     setEditing({ student, assignment });
     setScoreInput(cell?.score != null ? String(cell.score) : "");

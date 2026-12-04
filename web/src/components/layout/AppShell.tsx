@@ -26,6 +26,7 @@ export function AppShell({
   const items: NavItem[] = [
     { href: "/dashboard", label: "Dashboard" },
     { href: "/calendar", label: "Calendar" },
+    { href: "/notes", label: "Notes" },
     { href: "/recordings", label: "Recordings" },
     { href: "/", label: "Meetings", exact: true },
     ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),

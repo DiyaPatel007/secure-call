@@ -26,5 +26,12 @@ room:
   max_participants: 400
   empty_timeout: 300
 
+# Tells the web app when people join and leave (automatic attendance for live classes).
+# Uncomment and set api_key to the value of LIVEKIT_API_KEY in .env (requests are signed with its secret).
+#webhook:
+#  api_key: <same value as LIVEKIT_API_KEY>
+#  urls:
+#    - http://web:3000/api/webhooks/livekit
+
 logging:
   level: info

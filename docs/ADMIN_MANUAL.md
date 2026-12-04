@@ -99,7 +99,7 @@ Navigate to **`/admin/branding`**:
 ### E. Security & Audit Monitoring
 Navigate to **`/admin/security`**:
 - Displays the latest 100 entries from `audit_logs`: who did what, target, IP address and time.
-- Recorded events: sign-ins and **failed sign-ins**, password changes and resets, user creation and CSV import, course, enrolment, academics and branding changes, meeting creation, and recording start, stop and delete.
+- Recorded events: sign-ins and **failed sign-ins**, password changes and resets, user creation and CSV import, course, enrolment, academics and branding changes, meeting creation, recording start, stop and delete, quiz create/publish/delete.
 - Sessions are stored in PostgreSQL (`sessions`) as HMAC-SHA256 hashes of a 32-byte random token, delivered via HTTP-only `lms_session` cookies (7-day TTL).
 
 ---
@@ -128,9 +128,17 @@ Start the class from the course page, then use **Copy student link** and send it
 - Saved recordings are protected by LMS logins, not by end-to-end encryption.
 
 ### Attendance for Live Classes
-When a live session is started from a course, a `course_live_sessions` row and an `attendance_sessions` row (`mode: "live_e2ee"`) are created, and the teacher marks the register on the **Attendance** tab.
+When a live session is started from a course, a `course_live_sessions` row and an `attendance_sessions` row (`mode: "live_e2ee"`) are created. Attendance is then **marked automatically**: signed-in students of the course who join are recorded as present (within 10 minutes of the start) or late, with their time in class, using LiveKit's signed webhooks. People in the waiting room are counted only after they are admitted. The teacher can still correct the register on the **Attendance** tab.
 
-Automatic attendance (`POST /api/webhooks/livekit`) is implemented but **not active yet**: LiveKit must be configured to send webhooks to `https://<your-domain>/api/webhooks/livekit`, and meeting tokens for signed-in students must use their user id as the LiveKit identity (they are random today, so the webhook cannot match students).
+For this to work, LiveKit's `webhook` section must point to the web app (`infra/livekit.yaml` in development already does; for production uncomment it in `infra/livekit.prod.yaml`, see [deployment.md](deployment.md)). Students must open the class while **signed in** to the LMS; guests are never counted.
+
+### Teacher Analytics
+Each course has an **Analytics** tab for its teachers: hand-in, quiz and attendance rates, per-assignment and per-quiz results, and a list of students who may need help (2+ missing assignments, attendance below 75 % or average below 40 %). Nothing needs to be set up.
+
+### File Uploads
+Teachers attach files to materials and assignments; students attach files to submissions. The size limit is
+`UPLOAD_MAX_MB` (default 25). Files are kept in the same storage as recordings (`lms_storage` volume or S3)
+and are deleted together with their material, assignment or course.
 
 ---
 

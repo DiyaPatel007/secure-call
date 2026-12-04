@@ -7,6 +7,7 @@ import { courses } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCourseAccess } from "@/lib/auth/course-access";
 import { logAudit } from "@/lib/audit";
+import { storage } from "@/lib/storage";
 
 const updateCourseSchema = z.object({
   code: z.string().trim().min(2).max(20).optional(),
@@ -113,6 +114,7 @@ export async function DELETE(
   }
 
   await db.delete(courses).where(eq(courses.id, courseId));
+  await storage().deletePrefix(`files/${courseId}/`).catch(() => {}); // uploaded files of this course
   await logAudit({ actorId: user.id, action: "course.delete", targetType: "course", targetId: courseId, metadata: { code: access.course.code, title: access.course.title }, req });
   return NextResponse.json({ deleted: true });
 }

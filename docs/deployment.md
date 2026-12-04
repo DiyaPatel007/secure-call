@@ -12,6 +12,8 @@ Everything runs on **one Linux host** with Docker Compose behind **one domain** 
 Browsers ──HTTPS/WSS :443──▶ Caddy ─┬─ /rtc, /twirp ─▶ LiveKit :7880 (signaling & API)
                                     └─ everything else ─▶ web :3000  (Next.js LMS + API)
 Browsers ──UDP :7882 / TCP :7881 / TURN :3478──▶ LiveKit (E2EE media)
+web ──internal network──▶ postgres :5432
+LiveKit ──internal network──▶ web :3000/api/webhooks/livekit (signed webhooks: automatic attendance)
 ```
 
 ---
@@ -21,7 +23,7 @@ Browsers ──UDP :7882 / TCP :7881 / TURN :3478──▶ LiveKit (E2EE media)
 | Requirement | Recommendation | Reason |
 | --- | --- | --- |
 | **OS** | Ubuntu 22.04+ / Debian 12+ with Docker Engine & Compose v2 | Container runtime |
-| **Compute** | **8 vCPU, 8 GB RAM** minimum | LiveKit used ~2.3 cores / 0.9 GB at 300 simulated participants |
+| **Compute** | **8 vCPU, 8 GB RAM** minimum | LiveKit used ~2.3 cores / 0.9 GB at 300 simulated participants; recording processing (`ffmpeg -c copy`) is light |
 | **Network** | **≥ 1 Gbps** uplink, unmetered | A 300-student lecture (~1.5–2.5 Mbps × 300) requires ~450–750 Mbps egress |
 | **DNS** | Public A/AAAA record (e.g. `meet.college.edu`) | Required for HTTPS (`getUserMedia` / WebCrypto) |
 | **Firewall (Inbound)** | **80, 443 (TCP)**; **7881 (TCP)**; **7882 (UDP)**; **3478 (UDP)**; **30000–30100 (UDP)** | Web, signaling, WebRTC media, and TURN relay |
@@ -67,6 +69,7 @@ Edit `infra/.env`:
 
 ### 3. Configure LiveKit (`infra/livekit.prod.yaml`)
 - Set `turn.domain` to match your `DOMAIN` (e.g. `meet.college.edu`).
+- **Automatic attendance:** uncomment the `webhook` section and set `api_key` to the same value as `LIVEKIT_API_KEY` in `.env` (LiveKit signs each webhook with the matching secret). The URL `http://web:3000/api/webhooks/livekit` stays inside the Docker network.
 - **Campus NAT / No Public IP:** If the server sits behind NAT with port forwarding, remove `use_external_ip: true` and set `node_ip: <public-IP>`.
 
 ### 4. Configure TLS Certificates (`infra/Caddyfile`)
@@ -78,6 +81,9 @@ Recordings are saved on this server (the `lms_storage` Docker volume) by default
 
 ### 6. Campus Photo on the Login Page
 Put the college campus photo at `web/public/login-bg.jpg` before building (the login page matches the ERP login; without the photo it shows a charcoal-to-red gradient).
+
+### 7. Uploads
+`UPLOAD_MAX_MB` (default 25) limits course file uploads. Files are kept in the same storage as recordings.
 
 ---
 
@@ -112,7 +118,8 @@ docker compose -f docker-compose.prod.yml down
 - [ ] Safety code verification tested by host and participant.
 - [ ] Recording tested end to end (start, stop, play with seeking) and storage chosen (`lms_storage` volume or `STORAGE_DRIVER=s3`).
 - [ ] Campus photo present at `web/public/login-bg.jpg`.
-- [ ] *(Optional, later)* Automatic attendance: configure LiveKit's webhook to `https://<your-domain>/api/webhooks/livekit`. This only works after meeting tokens for signed-in course members use the user id as the LiveKit identity (a code change still to be made); until then teachers mark attendance manually.
+- [ ] A file upload and download tested (material and submission).
+- [ ] Automatic attendance: `webhook` section enabled in `livekit.prod.yaml`; start a test live class from a course, join as a signed-in student, and check that the **Attendance** tab shows them present with time in class.
 
 ---
 

@@ -17,6 +17,7 @@ export function CourseNavTabs({
   const tabs = [
     { href: `/courses/${courseId}`, label: "Stream", exact: true },
     { href: `/courses/${courseId}/classwork`, label: "Classwork", exact: false },
+    { href: `/courses/${courseId}/quizzes`, label: "Quizzes", exact: false },
     { href: `/courses/${courseId}/people`, label: "People", exact: false },
     {
       href: `/courses/${courseId}/grades`,
@@ -29,6 +30,8 @@ export function CourseNavTabs({
       exact: false,
     },
     { href: `/courses/${courseId}/recordings`, label: "Recordings", exact: false },
+    { href: `/courses/${courseId}/progress`, label: canManage ? "Class progress" : "My progress", exact: false },
+    ...(canManage ? [{ href: `/courses/${courseId}/analytics`, label: "Analytics", exact: false }] : []),
   ];
 
   return (

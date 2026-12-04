@@ -18,8 +18,13 @@ DAU LMS & Secure Call combines a modern daily teaching workflow (course streams,
 ### 2. Full-Featured Learning Management System (LMS)
 - **Course Workspace:** Course Stream (announcements, pinned posts, discussions, comments), Classwork (topics, materials, assignments with `file_upload`, `rich_text`, `url`, `code_snippet`, `in_person`, or `mixed` modes), Roster, Gradebook Matrix, and Attendance Register.
 - **Live Classes (key-safe):** Faculty start E2EE live lectures from a course. The meeting key is created and kept in the teacher's browser and the student link is shared outside the LMS (class group, college e-mail); the server rejects any post, comment, assignment or submission that contains a meeting key, so keys never reach the database.
-- **Attendance:** Manual attendance registers per session. Automatic attendance from live classes is implemented in `POST /api/webhooks/livekit` but **not yet switched on**: it needs LiveKit's webhook configured on the server (see [docs/deployment.md](docs/deployment.md)).
-- **Calendar & Notifications:** Integrated LMS calendar with downloadable `.ics` feeds (`GET /api/calendar/ics`) and in-app notifications for enrollments, announcements, assignments, and grades.
+- **Automatic Attendance:** signed-in students who join a course's live class are marked present (or late after 10 minutes) with their time in class, from LiveKit's signed webhooks; guests and people in the waiting room are not counted. Manual registers for in-person classes.
+- **Calendar & Notifications:** Integrated LMS calendar with downloadable `.ics` feeds (`GET /api/calendar/ics`) and in-app notifications for enrollments, announcements, assignments, quizzes, and grades.
+- **File Uploads:** lecture material and assignment files from teachers, submission files from students (type whitelist, size limit, students see only their own work).
+- **Quizzes & Tests:** multiple-choice and true/false, time limit, attempts, autosave, automatic marking, answers revealed only when fair, best score in the gradebook, results CSV.
+- **Personal Notes:** a private notebook per user, linked to courses.
+- **Progress & Badges:** points, levels, streaks, badges and a class leaderboard, worked out from work handed in on time, quizzes and attendance.
+- **Teacher Analytics:** per-course hand-in, quiz and attendance rates, per-assignment and per-quiz results, and a list of students who may need help (missing work, attendance below 75 %, low scores), with CSV download.
 
 ### 3. College Look (ERP-Consistent Interface)
 - **Matches the college ERP:** official DAU logos, charcoal menu bar, coral-red accent, Montserrat typeface, near-square components, campus photo on the login page (`web/public/login-bg.jpg`).
@@ -125,16 +130,15 @@ secure-call/
 ├── docs/                       # Complete product, admin, API, and architecture documentation
 │   ├── README.md               # Documentation index
 │   ├── recordings.md           # Recording design, permissions, local/S3 storage
-│   ├── report/                 # IEEE-format project report (report.tex + report.pdf)
+│   ├── report/                 # IEEE-format project report (report.tex, report.pdf, figures/)
 │   ├── ADMIN_MANUAL.md         # Quick-Access Admin & Operations Manual
-│   ├── architecture.md         # E2EE + SFU + LMS system architecture & threat model
+│   ├── architecture.md         # Two-plane architecture, E2EE + SFU + LMS & threat model
+│   ├── diagrams/               # Architecture, 5 flow diagrams and ER diagram (SVG + PNG)
 │   ├── lms.md                  # LMS features, roles, DB schema, live classes, recordings
 │   ├── deployment.md           # Production deployment, Caddy, TURN & capacity guide
 │   ├── message-contract.md     # Main thread <-> E2EE Web Worker protocol
 │   ├── validation.md           # Functional, security, performance & 300-user load tests
-│   ├── api/README.md           # Full REST API reference
-│   ├── guide/                  # Formal LaTeX/PDF engineering guide (covers the E2EE engine)
-│   └── presentation/           # Earlier Beamer slides (superseded by the 15-slide project deck)
+│   └── api/README.md           # Full REST API reference
 └── web/                        # Next.js 16 + React 19 + TypeScript application
     ├── Dockerfile              # Multi-stage Node 24 Alpine standalone image
     ├── entrypoint.sh           # Auto-runs Drizzle schema push & seed on container boot
@@ -143,9 +147,9 @@ secure-call/
         │   └── api/            # Node.js REST API routes & LiveKit webhook handler
         ├── components/         # UI components (Admin, LMS, Meeting, Layout, Theme)
         ├── crypto/             # Zero-dependency E2EE Web Worker, ciphers, frame format & keys
-        ├── db/                 # Drizzle ORM schema (28 tables), pool & seed script
+        ├── db/                 # Drizzle ORM schema (31 tables), pool & seed script
         ├── hooks/              # useMeeting (LiveKit + E2EE), useRecorder (in-browser recording), performance monitor
-        ├── lib/                # Session auth, passwords, course RBAC, audit log, storage (disk/S3), recordings
+        ├── lib/                # Session auth, passwords, course RBAC, audit log, storage (disk/S3), recordings, quizzes, gamification, analytics, live attendance
         └── server/             # Server-only LiveKit room/token/host-key utilities
 ```
 
@@ -166,11 +170,19 @@ secure-call/
 
 ---
 
+## Future Work
+
+Left for the next team (not built): an **AI assistant** (summaries of notes and material, AI-drafted quizzes),
+**recommendations** from a student's results, **Gmail / e-mail** notices and **deadline reminders**, **live polls
+and Q&A** in classes, and a **course discussion forum**. Details: [docs/lms.md](docs/lms.md#15-future-work) and the report.
+
+---
+
 ## Documentation Hub
 
 | Document | Audience | Description |
 | --- | --- | --- |
-| **[Project Report (IEEE format)](docs/report/report.pdf)** | Examiners & Readers | 7-page IEEE-style report: design, implementation, testing, results, future work |
+| **[Project Report (IEEE format)](docs/report/report.pdf)** | Examiners & Readers | 16-page IEEE-style report: architecture, flows, implementation, testing, screenshots, future work |
 | **[Recording Meetings & Lectures](docs/recordings.md)** | Everyone | How recording works with E2EE, who can watch, local vs. S3 cloud storage settings |
 | **[Admin Quick-Access Manual](docs/ADMIN_MANUAL.md)** | Site Administrators & IT | Step-by-step guide to controlling users, courses, branding, academics, and security logs |
 | **[System Architecture](docs/architecture.md)** | Engineers & Security Auditors | Deep dive into `RTCRtpScriptTransform`, frame format, PBKDF2/HKDF, Chrome timing pitfall, and threat model |

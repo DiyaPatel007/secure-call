@@ -6,6 +6,7 @@
 \usepackage{cite}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
+\usepackage{float}
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{xcolor}
@@ -55,7 +56,7 @@ Gandhinagar, India}
 \maketitle
 
 \begin{abstract}
-Online lectures and staff meetings at a university are usually held on commercial platforms whose servers can, in principle, see and hear everything that is said. Group video calls need a central server, a Selective Forwarding Unit (SFU), and the standard WebRTC security model protects media only between each browser and that server. This report describes Secure Call, a self-hosted platform built for Dhirubhai Ambani University in which audio, video, screen sharing and chat are encrypted inside each participant's browser, so that the SFU forwards data it cannot read. Encoded frames are intercepted with the WebRTC Encoded Transform API, encrypted in a Web Worker with AES-256-GCM (WebCrypto) or XChaCha20-Poly1305 (libsodium compiled to WebAssembly), and keyed through an out-of-band invite link whose secret never reaches any server. The platform is integrated with a learning management system (courses, assignments, grades, attendance, notifications) and supports host-side recording with a storage layer that works with local disk today and any S3-compatible cloud store later. Measurements show 0.22--0.46\,ms of cryptographic work per frame against a 33\,ms frame budget, no main-thread stalls, a fixed overhead of 30 bytes per frame, and an SFU load test of 304 simulated participants with all 1200 subscriptions established. We also report a browser behaviour that silently disables encryption when transforms are attached too late, and the fix we adopted.
+Online lectures and staff meetings at a university are usually held on commercial platforms whose servers can, in principle, see and hear everything that is said. Group video calls need a central server, a Selective Forwarding Unit (SFU), and the standard WebRTC security model protects media only between each browser and that server. This report describes Secure Call, a self-hosted platform built for Dhirubhai Ambani University in which audio, video, screen sharing and chat are encrypted inside each participant's browser, so that the SFU forwards data it cannot read. Encoded frames are intercepted with the WebRTC Encoded Transform API, encrypted in a Web Worker with AES-256-GCM (WebCrypto) or XChaCha20-Poly1305 (libsodium compiled to WebAssembly), and keyed through an out-of-band invite link whose secret never reaches any server. The platform is integrated with a learning management system (courses, file uploads, assignments, auto-marked quizzes, grades, notes, progress badges, notifications) that records attendance for live classes automatically from signed server events and gives teachers a class analytics page, and it supports host-side recording with a storage layer that works with local disk today and any S3-compatible cloud store later. Measurements show 0.22--0.46\,ms of cryptographic work per frame against a 33\,ms frame budget, no main-thread stalls, a fixed overhead of 30 bytes per frame, and an SFU load test of 304 simulated participants with all 1200 subscriptions established. We also report a browser behaviour that silently disables encryption when transforms are attached too late, and the fix we adopted.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -74,11 +75,11 @@ Our goal was a platform the university can host itself, in which the forwarding 
 \item a working end-to-end encrypted (E2EE) group calling system built on an open-source SFU (LiveKit \cite{livekit}), with per-frame authenticated encryption performed off the main thread in a Web Worker, and a choice of two ciphers, one native and one in WebAssembly;
 \item an out-of-band key distribution scheme based on the URL fragment, with a human-verifiable safety code, that keeps every key away from the application server and the SFU;
 \item an engineering finding: Chromium silently ignores an encoded transform attached after a connection has been negotiated, so a call can look encrypted while sending plain frames; we measured this and built the client so that it cannot happen;
-\item integration with a learning management system (LMS) designed so that course live classes keep their keys off the server, plus host-side recording with a storage abstraction ready for cloud storage;
+\item integration with a learning management system (LMS) designed so that course live classes keep their keys off the server, take attendance automatically from the SFU's signed join and leave events, and give teachers analytics on hand-ins, quizzes and attendance, plus host-side recording with a storage abstraction ready for cloud storage;
 \item an evaluation of correctness, overhead and server-side scalability, and a concrete plan for scaling to about 5,000 users.
 \end{itemize}
 
-The rest of the report is organised as follows. Section~\ref{sec:background} explains the background and related work. Section~\ref{sec:threat} states the threat model and requirements. Section~\ref{sec:design} presents the design, and Section~\ref{sec:impl} the implementation. Section~\ref{sec:eval} evaluates the system. Sections~\ref{sec:limits} and~\ref{sec:future} discuss limitations and future directions, and Section~\ref{sec:conclusion} concludes.
+The rest of the report is organised as follows. Section~\ref{sec:background} explains the background and related work. Section~\ref{sec:threat} states the threat model and requirements. Section~\ref{sec:design} presents the design, and Section~\ref{sec:impl} the implementation. Section~\ref{sec:eval} evaluates the system. Sections~\ref{sec:limits} and~\ref{sec:future} discuss limitations and future directions, and Section~\ref{sec:conclusion} concludes. Appendix~\ref{app:diagrams} contains further flow diagrams and the database diagram, and Appendix~\ref{app:screens} screenshots of the running system.
 
 % =====================================================================
 \section{Background and Related Work}\label{sec:background}
@@ -110,67 +111,29 @@ Commercial platforms typically offer E2EE as an option that disables some featur
 \section{System Design}\label{sec:design}
 
 \subsection{Architecture}
-Fig.~\ref{fig:arch} shows the deployed system. All services run as Docker containers on one host behind a single domain. Caddy terminates HTTPS and routes \texttt{/rtc} and \texttt{/twirp} to LiveKit and everything else to the web application. The web application is a Next.js server that renders the interface and exposes an HTTP API for meetings, tokens, moderation and the LMS. PostgreSQL stores LMS data. LiveKit forwards media over one multiplexed UDP port (7882), with TCP 7881 and a built-in TURN relay as fallbacks.
+We chose a client--server architecture split into two \emph{planes} (Fig.~\ref{fig:arch}). The \emph{control plane} carries pages, API calls and stored data: browser, Caddy (HTTPS), the Next.js application server, and behind it PostgreSQL and file storage. The application server holds every access rule; the browser never reaches the database or the storage directly. The \emph{media plane} carries calls: each browser sends its encrypted audio and video to the LiveKit SFU, which forwards them to the other participants. The meeting key travels only between browsers, inside the invite link. The two servers interact in two narrow ways: the application server creates rooms and admits or removes people through LiveKit's server API, and LiveKit reports joins and leaves back through signed webhooks, which we use for attendance (Section~\ref{sec:attendance}).
+
+We preferred this view to a plain three-tier picture because the property that matters most, that no server can read a call, follows directly from keeping the planes apart: the server that stores LMS data never handles media, and the server that handles media never holds a key. All services run as Docker containers on one host behind a single domain. Caddy terminates HTTPS and routes \texttt{/rtc} and \texttt{/twirp} (LiveKit signalling) to LiveKit and everything else to the web application. LiveKit forwards media over one multiplexed UDP port (7882), with TCP 7881 and a built-in TURN relay as fallbacks.
 
 \begin{figure*}[t]
 \centering
-\begin{tikzpicture}
-\node[clear, minimum width=3.1cm] (a) at (0,1.2) {Host browser\\\scriptsize encrypts and decrypts media};
-\node[clear, minimum width=3.1cm] (b) at (0,-1.2) {Participant browser\\\scriptsize encrypts and decrypts media};
-\node[server, minimum width=2.4cm] (caddy) at (4.1,-0.3) {Caddy\\\scriptsize HTTPS, one domain};
-\node[server, minimum width=3.2cm] (lk) at (8.4,1.2) {LiveKit SFU\\\scriptsize forwards ciphertext only};
-\node[server, minimum width=3.2cm] (web) at (8.4,-1.2) {Next.js application\\\scriptsize interface, API, LMS};
-\node[server, minimum width=2.6cm] (st) at (12.6,1.2) {Storage\\\scriptsize disk now, S3 later};
-\node[server, minimum width=2.6cm] (pg) at (12.6,-1.2) {PostgreSQL\\\scriptsize LMS data};
-\draw[arr] (a.south east) -- (caddy.north west);
-\draw[arr] (b.east) -- (caddy.south west);
-\draw[arr] (caddy.north east) -- node[above, font=\scriptsize, sloped]{signalling} (lk.south west);
-\draw[arr] (caddy.south east) -- node[below, font=\scriptsize, sloped]{pages, API} (web.west);
-\draw[arr] (web) -- (pg);
-\draw[arr] (web.north east) -- node[below, font=\scriptsize, sloped]{recordings} (st.south west);
-\draw[arr, dauRed, very thick] (a.east) -- node[above, font=\scriptsize]{encrypted media (UDP 7882)} (lk.west);
-\draw[key] (a.west) to[out=200,in=160] node[left, font=\scriptsize, align=center]{invite link\\with key\\(out of band)} (b.west);
-\end{tikzpicture}
-\caption{Deployment. Every browser sends and receives encrypted media through the SFU (red, shown for the host). Media keys travel only in the invite link between people (dashed); the SFU, the application server and the database never receive them.}
+\includegraphics[width=\textwidth]{figures/architecture.png}
+\caption{System architecture. Dark arrows: control plane (HTTPS, SQL). Green: media plane, encrypted in the browsers, so the SFU forwards ciphertext only. Red dashed: signed webhooks from LiveKit, used for attendance. Red dotted: the meeting key, passed between people outside every server.}
 \label{fig:arch}
 \end{figure*}
 
 \subsection{Encryption pipeline}
-Fig.~\ref{fig:pipeline} shows the path of one video frame. The browser encodes the camera image, then hands the encoded frame to a dedicated Web Worker through an \texttt{RTCRtpScriptTransform}. The worker encrypts the frame and returns it; the browser then packetises it and applies SRTP as usual. On the receiving side the order is reversed. Doing the work in a worker keeps the user interface responsive regardless of how many streams are decrypted.
+Fig.~\ref{fig:pipeline} shows the path of one video frame and the key derivation. The browser encodes the camera image, then hands the encoded frame to a dedicated Web Worker through an \texttt{RTCRtpScriptTransform}. The worker encrypts the frame and returns it; the browser then packetises it and applies SRTP as usual. On the receiving side the order is reversed. Doing the work in a worker keeps the user interface responsive regardless of how many streams are decrypted.
 
-\begin{figure}[t]
+\begin{figure*}[t]
 \centering
-\begin{tikzpicture}[node distance=0.25cm]
-\node[box] (cam) {Camera};
-\node[box, right=of cam] (enc) {Encoder};
-\node[clear, right=of enc] (w1) {Worker\\encrypt};
-\node[server, right=of w1] (sfu) {SFU};
-\node[clear, right=of sfu] (w2) {Worker\\decrypt};
-\node[box, right=of w2] (dec) {Decoder};
-\draw[arr] (cam) -- (enc); \draw[arr] (enc) -- (w1); \draw[arr] (w1) -- (sfu);
-\draw[arr] (sfu) -- (w2); \draw[arr] (w2) -- (dec);
-\node[below=0.15cm of sfu, font=\scriptsize, text=dauRed] {cannot read payload};
-\end{tikzpicture}
-\caption{Per-frame encryption inside the browser, off the main thread.}
+\includegraphics[width=\textwidth]{figures/flow-frame-path.png}
+\caption{Path of one encrypted frame. Encryption happens in a worker after the encoder and before packetisation; the SFU reads only the clear header. Bottom: the encrypted frame format.}
 \label{fig:pipeline}
-\end{figure}
+\end{figure*}
 
 \subsection{Frame format}
-The SFU and the receiving browser's depacketiser need the first bytes of each frame in the clear: for VP8, 10 bytes of a key frame or 3 bytes of a delta frame, and for Opus audio, 1 byte. We leave these bytes unencrypted but include them as additional authenticated data (AAD), so any modification is detected. The encrypted frame is laid out as in Fig.~\ref{fig:frame}.
-\begin{figure}[t]
-\centering
-\begin{tikzpicture}[f/.style={draw=dauDark, minimum height=0.8cm, font=\scriptsize, inner sep=1pt, align=center}]
-\node[f, fill=softGrey, minimum width=1.2cm] (h) {header\\clear};
-\node[f, fill=softRed, minimum width=2.6cm, right=0pt of h] (c) {ciphertext};
-\node[f, fill=softRed, minimum width=0.9cm, right=0pt of c] (tg) {tag\\16\,B};
-\node[f, fill=softGreen, minimum width=1.2cm, right=0pt of tg] (n) {nonce\\12/24\,B};
-\node[f, fill=softGreen, minimum width=0.7cm, right=0pt of n] (k) {key\\1\,B};
-\node[f, fill=softGreen, minimum width=0.7cm, right=0pt of k] (ci) {alg\\1\,B};
-\draw[decorate, decoration={brace, amplitude=4pt, mirror}] ([yshift=-2pt]h.south west) -- node[below=5pt, font=\scriptsize]{authenticated (header as AAD)} ([yshift=-2pt]tg.south east);
-\end{tikzpicture}
-\caption{Encrypted frame. The clear header is 10\,B (VP8 key frame), 3\,B (VP8 delta frame) or 1\,B (Opus).}
-\label{fig:frame}
-\end{figure}
+The SFU and the receiving browser's depacketiser need the first bytes of each frame in the clear: for VP8, 10 bytes of a key frame or 3 bytes of a delta frame, and for Opus audio, 1 byte. We leave these bytes unencrypted but include them as additional authenticated data (AAD), so any modification is detected. The encrypted frame is laid out as at the bottom of Fig.~\ref{fig:pipeline}.
 With AES-256-GCM \cite{nist-gcm} the nonce is 12 bytes (4 random bytes followed by a 64-bit counter), giving a fixed overhead of $16+12+2=30$ bytes per frame. With XChaCha20-Poly1305 \cite{rfc8439,xchacha} the nonce is 24 random bytes. The one-byte \texttt{keyIndex} is reserved for key rotation (Section~\ref{sec:future}), and \texttt{cipherId} lets a receiver handle either cipher. We force the VP8 codec and disable redundant audio encoding (RED), because RED packs several audio frames into one payload and would break per-frame processing.
 
 \subsection{Key management}\label{sec:keys}
@@ -193,7 +156,29 @@ Host privileges are separate from media keys. The server issues a host key $\mat
 A meeting is a LiveKit room created only through our API (automatic room creation is disabled). Room metadata records the title, the type and two switches. \emph{Lectures} start with a waiting room, only the host may share the screen and participants join with the camera off. \emph{Meetings} have no waiting room and everyone may present. Everyone joins muted. Access tokens are JSON Web Tokens issued by the API with exactly the permissions of the role; a participant in the waiting room receives a token that can neither publish nor subscribe until the host admits them. Host actions (admit, deny, mute, mute all, remove, lower hands, end meeting, change switches) are API calls authorised by the host key and applied through the LiveKit server API.
 
 \subsection{LMS integration without leaking keys}
-The LMS adds courses, enrolment, announcements, assignments with submissions and grading, attendance, a calendar feed, notifications and an administration console, backed by PostgreSQL (28 tables). A teacher can start a \emph{live class} from a course. The obvious design, posting the join link in the course stream, would store the meeting key in the database and silently defeat E2EE. Instead, the teacher's browser creates the key and keeps it locally; the course page shows only the room code, and the teacher copies the student link and shares it through a channel the server does not control (the class messaging group or college e-mail). As a safeguard, every API that stores user text (posts, comments, assignment instructions, materials, submissions) rejects content containing a meeting key.
+The LMS adds courses, enrolment, announcements, assignments with submissions and grading, attendance, a calendar feed, notifications and an administration console, backed by PostgreSQL (31 tables; Fig.~\ref{fig:er} in the appendix). A teacher can start a \emph{live class} from a course. The obvious design, posting the join link in the course stream, would store the meeting key in the database and silently defeat E2EE. Instead, the teacher's browser creates the key and keeps it locally; the course page shows only the room code, and the teacher copies the student link and shares it through a channel the server does not control (the class messaging group or college e-mail). As a safeguard, every API that stores user text (posts, comments, assignment instructions, materials, submissions) rejects content containing a meeting key. Fig.~\ref{fig:live} shows the whole live-class sequence.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.84\textwidth]{figures/flow-live-class.png}
+\caption{Live class. The servers create the room and the attendance records, while the key goes from the teacher's browser to the students' browsers only (step 6). Steps 13--20 show automatic attendance.}
+\label{fig:live}
+\end{figure*}
+
+\subsection{Teaching features}
+Beyond the stream, assignments and gradebook, the LMS provides:
+\begin{itemize}
+\item \emph{file uploads} for lecture material, assignment attachments and student submissions, stored through the same storage layer as recordings (Fig.~\ref{fig:flow-assign}), with an allow-list of file types (HTML and SVG are refused because they could run scripts), a size limit, and downloads served with \texttt{nosniff} and a sandbox policy; a student can see only their own submission files;
+\item \emph{quizzes} with multiple-choice and true/false questions, time limits and attempt limits: questions are sent, without answers, only when an attempt starts, answers autosave, marking happens on the server, correct answers are revealed only when the student has no attempts left or the due date has passed, and the best attempt appears in the gradebook;
+\item private \emph{notes} for every user, optionally linked to a course;
+\item \emph{progress}: points, levels, streaks and badges computed from work handed in on time, quiz scores and attendance, with a class leaderboard that shows other students only by first name and initial.
+\end{itemize}
+
+\subsection{Automatic attendance from live classes}\label{sec:attendance}
+Live classes fill the attendance register without effort from the teacher and without weakening encryption, because the only input is metadata the SFU already has: who joined and left, and when. Three pieces make this work. First, when a signed-in student enrolled in the course asks for a meeting token while the course's live class is running, the token service gives them the call identity \texttt{u\_}$\langle$user id$\rangle$; guests and people from other courses receive random identities and are never counted. Second, LiveKit sends a webhook when a participant joins or leaves and when the room finishes; each request carries a JSON Web Token signed with the API secret and containing a SHA-256 hash of the body, and the handler rejects anything that does not verify. Third, a join creates one record per student and class, enforced by a unique index: \emph{present} if it happens within 10 minutes of the start and \emph{late} otherwise. Students in the waiting room are counted only when the host admits them. Leaving adds the minutes to the record, rejoining reopens it, and the end of the room closes every open record. A real join overrides an earlier manual \emph{absent}, and the teacher can still correct the register by hand.
+
+\subsection{Teacher analytics}
+Each course has an analytics page visible only to its teachers. It is computed when the page opens from submissions, quiz attempts and attendance, so no extra data is stored. It shows hand-in, on-time, grade, quiz and attendance rates; per-assignment and per-quiz tables, including the question most students got wrong; per-class attendance with the average time in class; and a list of students who may need help: those who have missed two or more past-due assignments, whose attendance is below 75\%, or whose average grade or quiz score is below 40\%. The student table can be downloaded as CSV.
 
 \subsection{Recording}\label{sec:recording}
 A server-side recorder would only see ciphertext, so recording happens in the host's browser, the one place where the meeting is already decrypted (Fig.~\ref{fig:rec}). The browser draws the meeting onto a $1280\times720$ canvas at 15 frames per second, showing the shared screen with the active speaker in a corner or a grid of cameras, mixes all audio tracks with the Web Audio API, and encodes the result with the MediaStream Recording API \cite{w3c-mediarecorder} as WebM (VP8 and Opus, about 1.5\,Mbit/s). Every 10 seconds a piece is uploaded with retries, so a crash loses at most a few seconds. When recording stops, the server joins the pieces and rewrites the container with \texttt{ffmpeg -c copy}, which adds the duration and index that players need for seeking, without re-encoding. All participants see a recording indicator, including those who join later, because the state is kept in the room metadata.
@@ -211,7 +196,7 @@ We made one deliberate trade-off: a saved recording is stored readable by the se
 \node[box, right=0.3cm of st, minimum width=1.7cm] (opt) {disk now\\S3 later};
 \draw[arr] (c) -- (m); \draw[arr] (m) -- (api); \draw[arr] (api) -- (ff); \draw[arr] (ff) -- (st); \draw[arr] (st) -- (opt);
 \end{tikzpicture}
-\caption{Host-side recording and the storage abstraction.}
+\caption{Host-side recording and the storage abstraction (full sequence in Fig.~\ref{fig:flow-rec}).}
 \label{fig:rec}
 \end{figure}
 
@@ -324,6 +309,9 @@ A recording of two encrypted participants produced five 10-second pieces that we
 \subsection{Platform and security tests}
 We exercised the LMS end to end with separate administrator, teacher and student accounts, using scripted HTTP requests against the running system: course creation, enrolment by roll number and by class code, announcements, assignments, submissions, grading, notifications, attendance and live classes. Authorisation checks confirmed that a teacher could not view, grade or enrol into another teacher's course, that a student could see only their own submissions, and that students could not grade, create assignments or start live classes. After a live-class test we searched a full dump of the database and found no meeting key; posts, comments, assignment instructions, materials and submissions containing a key were rejected. These tests also revealed defects that we then fixed: marks above an assignment's maximum were accepted, imported students shared one default password, and the post-login redirect could lead to an external site. Every change was followed by a TypeScript type check, linting and a production Docker build. Table~\ref{tab:tests} summarises the test areas.
 
+\subsection{Teaching features, attendance and analytics}
+A second scripted test of 63 checks covered uploads (byte-for-byte downloads, a refused HTML upload, safe download headers, students unable to read each other's files), quizzes (no answers sent before an attempt, attempt limits, automatic marking, answers revealed only when allowed), private notes and progress points. A third test of 31 checks sent webhooks signed with the LiveKit key to the running application. Unsigned and wrongly signed webhooks were refused; enrolled students received user-id identities while guests and non-members did not; joins before and after ten minutes were marked present and late; waiting-room joins were not counted; repeated joins did not create duplicates; durations added up across a leave and rejoin; the end of the room closed every record; and the analytics page flagged the right student and was hidden from students. Finally, with the real LiveKit server, a signed-in student opened the class link, waited, was admitted by the teacher and was marked present; after the student left, LiveKit's own webhook recorded 29 seconds in class, and ending the class closed the attendance session. The screenshots in Appendix~\ref{app:screens} come from a demonstration course filled with fictional teachers and students.
+
 \begin{table}[t]
 \caption{Summary of testing}
 \label{tab:tests}
@@ -339,6 +327,8 @@ Speed & Worker timing, long-task observer & 0.22--0.46\,ms/frame; no stalls \\
 Load & LiveKit load tester & 1200/1200 subscriptions \\
 Recording & Record, seek, abort, S3 driver & Seekable files; S3 works \\
 LMS, access & Scripted multi-role API tests & Isolation held; 3 defects fixed \\
+Teaching features & Scripted tests, 63 checks & Passed \\
+Attendance, analytics & Signed webhooks, 31 checks; real LiveKit run & Passed; 29\,s in class recorded \\
 Code & Type check, lint, Docker build & Clean on every change \\
 \bottomrule
 \end{tabular}
@@ -352,6 +342,8 @@ Code & Type check, lint, Docker build & Clean on every change \\
 \textbf{Shared group key.} All participants of a meeting share one key derived from the invite secret. Anyone who has the link can join and decrypt, there is no cryptographic authentication of individual senders, and a participant removed from a meeting still knows the key. The protocol has no forward secrecy.
 
 \textbf{Trust in delivered code.} As with any web application, whoever controls the server that delivers the JavaScript could deliver modified code. Mitigations include reproducible builds and packaged desktop clients.
+
+\textbf{Attendance depends on signing in.} A student who opens the class link without signing in joins as a guest and is not counted, and attendance measures presence in the call, not attention. The webhook carries only identities and times, so it gives the server no access to call content.
 
 \textbf{Recordings are not end-to-end encrypted.} This was an explicit product decision so that students can watch lectures later through the LMS. The host's laptop does the encoding and uploads about 1.5\,Mbit/s while recording, and the meeting tab must stay open.
 
@@ -373,9 +365,9 @@ Table~\ref{tab:status} separates what is implemented from what is achievable wit
 \toprule
 Status & Capabilities \\
 \midrule
-Implemented & E2EE meetings and lectures, host controls, encrypted chat, LMS, host-side recording, local and S3 storage, ERP-style interface, audit log, one-time passwords \\
-Achievable now (configuration) & Deployment on the college server, cloud storage via S3 settings; automatic attendance (webhook handler exists; needs the webhook configured and user ids as call identities) \\
-Future development & Multi-server scaling to 5,000 users, per-sender keys and MLS, single sign-on, MP4 conversion and captions, packaged clients \\
+Implemented & E2EE meetings and lectures, host controls, encrypted chat, LMS with file uploads, quizzes, notes and progress badges, automatic attendance for live classes, teacher analytics, host-side recording, local and S3 storage, ERP-style interface, audit log, one-time passwords \\
+Achievable now (configuration) & Deployment on the college server, cloud storage via S3 settings \\
+Future development & Multi-server scaling to 5,000 users, per-sender keys and MLS, single sign-on, AI assistant, recommendations, e-mail (Gmail) reminders, live polls, Q\&A and a forum, MP4 conversion and captions, packaged clients \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -387,7 +379,10 @@ Our supervisor plans to extend the platform to about 5,000 users; this will be c
 The reserved \texttt{keyIndex} byte allows key rotation without changing the frame format: a new key can be distributed when a participant leaves so that they cannot decrypt later media. Per-sender keys would add authentication of who sent each frame. A full solution is to derive keys with MLS \cite{rfc9420}, which provides forward secrecy and post-compromise security, and to adopt the standard SFrame format \cite{rfc9605} for interoperability. Supporting H.264 and AV1 requires codec-aware handling of their headers (NAL units and OBUs).
 
 \subsection{Integration with university systems}
-Single sign-on through the university's Google Workspace or Microsoft 365 accounts (OpenID Connect) would remove passwords for students entirely; the database schema already records an authentication provider. Synchronising student lists and course enrolment from the ERP would replace manual CSV imports. The LiveKit webhook handler for attendance already exists; once meeting tokens for signed-in students carry their user id and the webhook is configured, attendance for live classes will be recorded automatically.
+Single sign-on through the university's Google Workspace or Microsoft 365 accounts (OpenID Connect) would remove passwords for students entirely; the database schema already records an authentication provider. Synchronising student lists and course enrolment from the ERP would replace manual CSV imports. Sending notifications through the university's Google Workspace mail (Gmail) would let grades, recordings and deadline reminders reach students outside the LMS.
+
+\subsection{Teaching features for the next team}
+We deliberately left the following for the next team. An \emph{AI assistant} could summarise notes and lecture material and draft quizzes for teachers to review; to keep student data on campus it should use a model hosted on the college server, and every generated question should stay a draft until a teacher publishes it. A \emph{recommendation} component could suggest material and practice quizzes from each student's results, building on the data the analytics page already gathers. \emph{Live polls} and \emph{questions and answers} inside a class would increase interaction; because the call is end-to-end encrypted, they should travel over the encrypted data channel rather than through the server. A \emph{course discussion forum} and scheduled \emph{deadline reminders}, in the notification bell and by e-mail, complete the list.
 
 \subsection{Recordings and accessibility}
 Converting recordings to MP4 (H.264/AAC) would allow playback on all iOS devices. Automatic captions and transcripts would make lectures more accessible and searchable; to preserve privacy, speech recognition could run in the host's browser. Retention policies (automatic deletion after a set period) and per-course storage reports would control storage costs. Optionally, recordings could be encrypted with a course key for stronger confidentiality.
@@ -400,8 +395,84 @@ The immediate next steps are deployment on the college server with HTTPS and TUR
 
 We built and evaluated a self-hosted platform in which university lectures and meetings are end-to-end encrypted while still using an efficient SFU, and integrated it with a learning management system and recording. Encryption costs well under a millisecond per frame, does not affect interface responsiveness, and adds a constant 30 bytes per frame. The server forwards only ciphertext; we demonstrated this directly and found and fixed a browser behaviour that could silently disable it. The main open issues are metadata privacy, group key management and large-scale testing on the target infrastructure, for which we have described concrete paths. The result is a practical starting point for private, institution-owned online teaching.
 
+\clearpage
+\onecolumn
+\raggedbottom
+\appendices
+\section{Flow and Database Diagrams}\label{app:diagrams}
+Figs.~\ref{fig:flow-login}--\ref{fig:er} show the sign-in, assignment and recording flows and the main database tables. Editable versions of all diagrams are in \texttt{docs/diagrams/} of the repository.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/flow-login.png}
+\caption{Sign-in and session. The cookie holds a random token; the database stores only its HMAC.}
+\label{fig:flow-login}
+\vspace{1em}
+\includegraphics[width=0.88\textwidth]{figures/flow-assignment.png}
+\caption{Assignment upload, grading and notification. Files go to the storage layer; the database keeps only metadata and the storage key.}
+\label{fig:flow-assign}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/flow-recording.png}
+\caption{Recording a live class in the host's browser.}
+\label{fig:flow-rec}
+\vspace{1em}
+\includegraphics[width=0.92\textwidth]{figures/er-diagram.png}
+\caption{Main database tables and relationships (31 tables in total).}
+\label{fig:er}
+\end{figure}
+
+\section{Screenshots}\label{app:screens}
+Figs.~\ref{fig:s1}--\ref{fig:s5} were taken from the running system. The course IT301 Computer Networks, its teacher and its students are fictional demonstration data.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/login.png}\hfill
+\includegraphics[width=0.49\textwidth]{figures/student-dashboard.png}\\[0.6em]
+\includegraphics[width=0.49\textwidth]{figures/teacher-stream.png}\hfill
+\includegraphics[width=0.49\textwidth]{figures/teacher-classwork.png}
+\caption{Top: sign-in page; a student's dashboard. Bottom: course stream with announcements and the live-class panel; classwork with topics, materials and assignments (teacher view).}
+\label{fig:s1}
+\vspace{1em}
+\includegraphics[width=0.49\textwidth]{figures/teacher-quiz-results.png}\hfill
+\includegraphics[width=0.49\textwidth]{figures/student-quiz-review.png}
+\caption{Quiz results for the teacher (left) and a student's review of a finished attempt (right).}
+\label{fig:s2}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/teacher-grades.png}\hfill
+\includegraphics[width=0.49\textwidth]{figures/teacher-attendance.png}
+\caption{Gradebook with quiz columns (left). Attendance register of a live class filled automatically, with time in class (right).}
+\label{fig:s3}
+\vspace{1em}
+\includegraphics[width=0.49\textwidth]{figures/student-progress.png}\hfill
+\includegraphics[width=0.49\textwidth]{figures/student-notes.png}
+\caption{A student's progress page with points, level and badges (left) and private notes (right).}
+\label{fig:s4}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[height=0.62\textheight]{figures/teacher-analytics.png}
+\caption{Teacher analytics: summary, students who may need help, and per-student, per-assignment, per-quiz and per-class tables.}
+\label{fig:s5}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/meeting-call.png}
+\caption{An end-to-end encrypted call (synthetic test video) with the meeting details panel: safety code and cipher.}
+\label{fig:s6}
+\end{figure}
+
+\clearpage
+\twocolumn
 \section*{Acknowledgment}
-We thank our project supervisor, [Supervisor name], for guidance throughout the project, and Dhirubhai Ambani University for the opportunity to build a system for real use.
+We thank our project supervisor, Prof. Pankaj Kumar, for guidance throughout the project, and Dhirubhai Ambani University for the opportunity to build a system for real use.
 
 \begin{thebibliography}{99}
 \bibitem{rfc8825} H. Alvestrand, ``Overview: Real-time protocols for browser-based applications,'' IETF RFC 8825, Jan. 2021.

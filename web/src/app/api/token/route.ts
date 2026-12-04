@@ -1,5 +1,8 @@
 // POST /api/token  { room, name, hostKey? }  ->  { token, url, identity, role, title, kind, waiting }
 // Note: the E2EE meeting key is never sent here. It stays in the browser (URL fragment).
+import { getCurrentUser } from "@/lib/auth/session";
+import { getCourseAccess } from "@/lib/auth/course-access";
+import { liveClassForRoom, memberIdentity } from "@/lib/live-attendance";
 import {
   ROOM_PATTERN,
   cleanName,
@@ -47,8 +50,23 @@ export async function POST(req: Request) {
 
   const role = host ? "host" : "participant";
   const waiting = !host && meta.waitingRoom;
-  const identity = newIdentity(host ? "host" : "p");
+  const identity = (!host && (await courseMemberIdentity(room))) || newIdentity(host ? "host" : "p");
   const token = await makeToken({ room, identity, name, role, waiting, meta });
 
   return json({ token, url: publicWsUrl(req), identity, role, title: meta.title, kind: meta.kind, waiting });
+}
+
+// A signed-in member of the course joining its live class is identified by their user id, so that
+// LiveKit's join/leave reports can be turned into attendance. Everyone else gets a random identity.
+async function courseMemberIdentity(room: string): Promise<string | null> {
+  try {
+    const user = await getCurrentUser();
+    if (!user) return null;
+    const live = await liveClassForRoom(room);
+    if (!live || live.live.status !== "live") return null;
+    const access = await getCourseAccess(live.live.courseId, user);
+    return access?.canAccess ? memberIdentity(user.id) : null;
+  } catch {
+    return null;
+  }
 }

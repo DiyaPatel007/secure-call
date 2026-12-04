@@ -66,6 +66,7 @@ services:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
       RECORDING_MAX_MB: ${RECORDING_MAX_MB:-4096}
+      UPLOAD_MAX_MB: ${UPLOAD_MAX_MB:-25}
       # LOCAL USE ONLY: lets the production image start with the public dev secrets above
       # (and the dev admin login admin@dau.ac.in / Admin@12345). Never set this on a server.
       ALLOW_DEV_SECRETS: "true"

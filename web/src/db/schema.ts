@@ -7,6 +7,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  uniqueIndex,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -426,8 +427,26 @@ export const quizzes = pgTable("quizzes", {
   maxAttempts: integer("max_attempts").notNull().default(1),
   availableFrom: timestamp("available_from", { withTimezone: true }),
   dueAt: timestamp("due_at", { withTimezone: true }),
+  // null = draft (only teachers see it).
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const quizQuestions = pgTable(
+  "quiz_questions",
+  {
+    quizId: uuid("quiz_id")
+      .notNull()
+      .references(() => quizzes.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    points: integer("points").notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.quizId, t.questionId] })],
+);
 
 export const quizAttempts = pgTable("quiz_attempts", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -482,7 +501,7 @@ export const attendanceRecords = pgTable("attendance_records", {
   joinedAt: timestamp("joined_at", { withTimezone: true }),
   leftAt: timestamp("left_at", { withTimezone: true }),
   durationSeconds: integer("duration_seconds").notNull().default(0),
-});
+}, (t) => [uniqueIndex("attendance_records_session_student").on(t.sessionId, t.studentId)]);
 
 export const notifications = pgTable("notifications", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -521,4 +540,37 @@ export const recordings = pgTable("recordings", {
   endedAt: timestamp("ended_at", { withTimezone: true }),
   // Last uploaded piece: a recording silent for a while (host browser closed) is finished automatically.
   lastChunkAt: timestamp("last_chunk_at", { withTimezone: true }),
+});
+
+// Files uploaded to the LMS: lecture material, assignment attachments and student submissions.
+export const courseFiles = pgTable("course_files", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  courseId: uuid("course_id")
+    .notNull()
+    .references(() => courses.id, { onDelete: "cascade" }),
+  // "material" (on a material), "assignment" (teacher attachment), "submission" (student work)
+  purpose: text("purpose").notNull(),
+  materialId: uuid("material_id").references(() => courseMaterials.id, { onDelete: "cascade" }),
+  assignmentId: uuid("assignment_id").references(() => assignments.id, { onDelete: "cascade" }),
+  uploadedBy: uuid("uploaded_by")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  fileName: text("file_name").notNull(),
+  contentType: text("content_type").notNull(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  storageKey: text("storage_key").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Personal study notes. Private to their author; optionally linked to a course.
+export const notes = pgTable("notes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  courseId: uuid("course_id").references(() => courses.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  bodyMd: text("body_md").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

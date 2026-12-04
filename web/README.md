@@ -26,7 +26,8 @@ web/src/
 │   ├── (lms)/                  # Authenticated LMS routes (wrapped in AppShell)
 │   │   ├── admin/              # Admin Console: courses, users, academics, branding, security
 │   │   ├── calendar/           # Upcoming assignment deadlines & .ics export
-│   │   ├── courses/[courseId]/ # Stream, Classwork, People, Grades, Attendance, Recordings
+│   │   ├── courses/[courseId]/ # Stream, Classwork, Quizzes, People, Grades, Attendance, Recordings, Progress, Analytics
+│   │   ├── notes/              # Personal notes
 │   │   ├── recordings/         # Recordings list and player
 │   │   └── dashboard/          # Enrolled & teaching courses dashboard
 │   ├── m/[room]/               # E2EE Meeting / Lecture room page
@@ -38,16 +39,20 @@ web/src/
 │   ├── admin/                  # CoursesAdminManager, UsersDirectory, BrandingStudio
 │   ├── auth/                   # LoginForm, ChangePasswordForm, PasswordInput (show/hide)
 │   ├── layout/                 # AppShell, NavLinks, NotificationBell, UserMenu
-│   ├── lms/                    # DashboardClient, Course*Client views, LiveClassLinks
+│   ├── lms/                    # DashboardClient, Course*Client views, LiveClassLinks, FileAttachments
+│   ├── quizzes/                # QuizList, QuizEditor, QuizView (take, review, results)
+│   ├── notes/                  # NotesClient
 │   ├── recordings/             # RecordingsList
 │   ├── meeting/                # MeetingRoom, PreJoin, CallView, Tile, ControlBar, Panels
 │   ├── theme/                  # ThemeProvider & ThemeToggle
 │   ├── Logo.tsx                # Official DAU logo (colour / white)
 │   └── Diagnostics.tsx         # Real-time E2EE per-stream stats & JSON log exporter
 ├── crypto/                     # Zero-UI E2EE pipeline (Web Worker, ciphers, frame format, keys)
-├── db/                         # Drizzle schema (28 tables), connection pool, seed script
+├── db/                         # Drizzle schema (31 tables), connection pool, seed script
 ├── hooks/                      # useMeeting (LiveKit + E2EE), useRecorder (in-browser recording), useMainThreadMonitor
-├── lib/                        # Session/password auth, course RBAC, audit log, meeting-key guard, storage (disk/S3), recordings, colour extractor
+├── lib/                        # Session/password auth, course RBAC, audit log, meeting-key guard, storage (disk/S3), recordings,
+│                               # files (upload rules), quizzes, gamification (points/badges), analytics,
+│                               # live-attendance (webhook → attendance records), colour extractor
 └── server/                     # Server-only LiveKit RoomServiceClient & token helpers
 ```
 
@@ -77,6 +82,7 @@ cp .env.example .env.local
 | `STORAGE_DIR` | Recording directory when `local` | `./data/storage` locally, `/app/data/storage` in Docker |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | S3-compatible bucket settings when `s3` (see `docs/recordings.md`) | unset |
 | `RECORDING_MAX_MB` | Maximum size of one recording | `4096` |
+| `UPLOAD_MAX_MB` | Maximum size of one course file upload | `25` |
 | `SEED_ADMIN_EMAIL` | Optional override for initial super-admin email | `admin@dau.ac.in` |
 | `SEED_ADMIN_PASSWORD` | Initial super-admin password (required in production: 12+ characters, not the dev default) | `Admin@12345` (dev only) |
 

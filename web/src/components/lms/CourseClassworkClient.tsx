@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { FileAttachments, FilePicker, formatBytes, uploadFilesTo, type AttachedFile } from "./FileAttachments";
 
 type TopicItem = {
   id: string;
@@ -100,6 +101,7 @@ export function CourseClassworkClient({
   const [matDesc, setMatDesc] = useState("");
   const [matLinkLabel, setMatLinkLabel] = useState("");
   const [matLinkUrl, setMatLinkUrl] = useState("");
+  const [matFiles, setMatFiles] = useState<File[]>([]);
 
   // Assignment form
   const [asgTitle, setAsgTitle] = useState("");
@@ -107,6 +109,7 @@ export function CourseClassworkClient({
   const [asgInstructions, setAsgInstructions] = useState("");
   const [asgPoints, setAsgPoints] = useState("100");
   const [asgDueAt, setAsgDueAt] = useState("");
+  const [asgFiles, setAsgFiles] = useState<File[]>([]);
 
   // Student assignment detail modal
   const [activeStudentAssignment, setActiveStudentAssignment] =
@@ -122,6 +125,7 @@ export function CourseClassworkClient({
   const [scoreInputs, setScoreInputs] = useState<Record<string, string>>({});
   const [feedbackInputs, setFeedbackInputs] = useState<Record<string, string>>({});
   const [savingGradeId, setSavingGradeId] = useState<string | null>(null);
+  const [subFilesByStudent, setSubFilesByStudent] = useState<Record<string, AttachedFile[]>>({});
 
   async function refreshAll() {
     router.refresh();
@@ -205,6 +209,14 @@ export function CourseClassworkClient({
         setErrorMsg(d.error ?? "Failed to create material");
         return;
       }
+      const { material } = await res.json();
+      const uploadError = await uploadFilesTo(courseId, "material", { materialId: material.id }, matFiles);
+      if (uploadError) {
+        setErrorMsg(`Material created, but ${uploadError}. Attach the file again from the material card.`);
+        await refreshAll();
+        return;
+      }
+      setMatFiles([]);
       setMatTitle("");
       setMatTopicId("");
       setMatDesc("");
@@ -239,6 +251,14 @@ export function CourseClassworkClient({
         setErrorMsg(d.error ?? "Failed to create assignment");
         return;
       }
+      const { assignment } = await res.json();
+      const uploadError = await uploadFilesTo(courseId, "assignment", { assignmentId: assignment.id }, asgFiles);
+      if (uploadError) {
+        setErrorMsg(`Assignment created, but ${uploadError}. Attach the file again from the assignment card.`);
+        await refreshAll();
+        return;
+      }
+      setAsgFiles([]);
       setAsgTitle("");
       setAsgTopicId("");
       setAsgInstructions("");
@@ -316,7 +336,17 @@ export function CourseClassworkClient({
     setLoadingSubs(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/assignments/${a.id}/submissions`);
+      const [res, filesRes] = await Promise.all([
+        fetch(`/api/assignments/${a.id}/submissions`),
+        fetch(`/api/courses/${courseId}/files?purpose=submission&assignmentId=${a.id}`),
+      ]);
+      const byStudent: Record<string, AttachedFile[]> = {};
+      if (filesRes.ok) {
+        for (const f of ((await filesRes.json()).files ?? []) as AttachedFile[]) {
+          (byStudent[f.uploadedBy] ??= []).push(f);
+        }
+      }
+      setSubFilesByStudent(byStudent);
       const data = await res.json();
       if (res.ok && data.rosterSubmissions) {
         setRosterSubs(data.rosterSubmissions);
@@ -483,6 +513,7 @@ export function CourseClassworkClient({
                 {ungroupedAssignments.map((a) => (
                   <AssignmentCard
                     key={a.id}
+                    courseId={courseId}
                     a={a}
                     canManage={canManage}
                     onGrade={() => openGradingModal(a)}
@@ -493,6 +524,7 @@ export function CourseClassworkClient({
                 {ungroupedMaterials.map((m) => (
                   <MaterialCard
                     key={m.id}
+                    courseId={courseId}
                     m={m}
                     canManage={canManage}
                     onDelete={() => handleDeleteMaterial(m.id)}
@@ -520,6 +552,7 @@ export function CourseClassworkClient({
                     {tAssignments.map((a) => (
                       <AssignmentCard
                         key={a.id}
+                        courseId={courseId}
                         a={a}
                         canManage={canManage}
                         onGrade={() => openGradingModal(a)}
@@ -530,7 +563,8 @@ export function CourseClassworkClient({
                     {tMaterials.map((m) => (
                       <MaterialCard
                         key={m.id}
-                        m={m}
+                        courseId={courseId}
+                            m={m}
                         canManage={canManage}
                         onDelete={() => handleDeleteMaterial(m.id)}
                       />
@@ -647,6 +681,7 @@ export function CourseClassworkClient({
                     className="rounded-lg border border-line bg-tile px-3 py-2 text-sm text-ink"
                   />
                 </div>
+                <FilePicker files={matFiles} onChange={setMatFiles} label="Attach lecture files (slides, PDFs, notes)" />
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
@@ -710,6 +745,7 @@ export function CourseClassworkClient({
                   onChange={(e) => setAsgInstructions(e.target.value)}
                   className="w-full rounded-lg border border-line bg-tile px-3 py-2 text-sm text-ink"
                 />
+                <FilePicker files={asgFiles} onChange={setAsgFiles} label="Attach files for students (question paper, data)" />
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
@@ -761,6 +797,14 @@ export function CourseClassworkClient({
               </div>
             )}
 
+            <FileAttachments
+              courseId={courseId}
+              purpose="assignment"
+              assignmentId={activeStudentAssignment.id}
+              canUpload={false}
+              canDelete={false}
+            />
+
             {activeStudentAssignment.mySubmission?.status === "returned" && (
               <div className="rounded-xl border border-green-500/30 bg-green-500/10 p-4 text-sm">
                 <div className="font-semibold text-green-500">
@@ -802,6 +846,16 @@ export function CourseClassworkClient({
                 onChange={(e) => setSubLink(e.target.value)}
                 className="w-full rounded-lg border border-line bg-tile px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
               />
+              <FileAttachments
+                courseId={courseId}
+                purpose="submission"
+                assignmentId={activeStudentAssignment.id}
+                canUpload={activeStudentAssignment.mySubmission?.status !== "returned"}
+                canDelete={activeStudentAssignment.mySubmission?.status !== "returned"}
+              />
+              <p className="text-[11px] text-muted">
+                Files are saved as soon as they upload. Press Turn In (or Resubmit) when your work is complete.
+              </p>
               <div className="flex justify-end gap-2">
                 {(activeStudentAssignment.mySubmission?.status === "turned_in" ||
                   activeStudentAssignment.mySubmission?.status === "late") && (
@@ -888,6 +942,24 @@ export function CourseClassworkClient({
                       </span>
                     </div>
 
+                    {(subFilesByStudent[r.studentId]?.length ?? 0) > 0 && (
+                      <ul className="flex flex-wrap gap-2">
+                        {subFilesByStudent[r.studentId].map((f) => (
+                          <li key={f.id}>
+                            <a
+                              href={`/api/files/${f.id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-brand hover:border-brand"
+                            >
+                              <span>{f.fileName}</span>
+                              <span className="text-muted">{formatBytes(f.sizeBytes)}</span>
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
                     {(r.textContent || r.linkUrl) && (
                       <div className="rounded-lg bg-tile/70 p-3 text-xs space-y-1">
                         {r.textContent && (
@@ -955,12 +1027,14 @@ export function CourseClassworkClient({
 }
 
 function AssignmentCard({
+  courseId,
   a,
   canManage,
   onGrade,
   onStudentOpen,
   onDelete,
 }: {
+  courseId: string;
   a: AssignmentItem;
   canManage: boolean;
   onGrade: () => void;
@@ -1024,15 +1098,28 @@ function AssignmentCard({
           </button>
         )}
       </div>
+      {canManage && (
+        <div className="w-full pl-11">
+          <FileAttachments
+            courseId={courseId}
+            purpose="assignment"
+            assignmentId={a.id}
+            canUpload
+            canDelete
+          />
+        </div>
+      )}
     </div>
   );
 }
 
 function MaterialCard({
+  courseId,
   m,
   canManage,
   onDelete,
 }: {
+  courseId: string;
   m: MaterialItem;
   canManage: boolean;
   onDelete: () => void;
@@ -1064,6 +1151,15 @@ function MaterialCard({
               ))}
             </div>
           )}
+          <div className="mt-2">
+            <FileAttachments
+              courseId={courseId}
+              purpose="material"
+              materialId={m.id}
+              canUpload={canManage}
+              canDelete={canManage}
+            />
+          </div>
         </div>
       </div>
       {canManage && (

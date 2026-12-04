@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, Radio, Video } from "lucide-react";
+import { Loader2, Plus, Radio, RefreshCw, Video } from "lucide-react";
 import { forgetHostedMeeting, generateRoomSecret, rememberHostedMeeting } from "@/crypto/keys";
 import { LiveClassLinks } from "./LiveClassLinks";
 
@@ -25,7 +25,20 @@ type AttendanceRecordItem = {
   sessionId: string;
   studentId: string;
   status: string;
+  joinedAt?: string | null;
+  leftAt?: string | null;
+  durationSeconds?: number;
 };
+
+/** Minutes a student has spent in a live class, including the stretch they are in right now. */
+function minutesInClass(r: AttendanceRecordItem | undefined): number | null {
+  if (!r?.joinedAt) return null;
+  let seconds = r.durationSeconds ?? 0;
+  const joined = new Date(r.joinedAt).getTime();
+  const left = r.leftAt ? new Date(r.leftAt).getTime() : 0;
+  if (!left || left < joined) seconds += Math.max(0, (Date.now() - joined) / 1000);
+  return Math.round(seconds / 60);
+}
 
 type LiveSessionItem = {
   id: string;
@@ -63,8 +76,20 @@ export function CourseAttendanceClient({
   const [busy, setBusy] = useState(false);
 
   const recordMap = new Map<string, string>();
+  const recordById = new Map<string, AttendanceRecordItem>();
   for (const r of records) {
     recordMap.set(`${r.sessionId}:${r.studentId}`, r.status);
+    recordById.set(`${r.sessionId}:${r.studentId}`, r);
+  }
+  const selectedSession = sessions.find((s) => s.id === selectedSessionId);
+  const selectedIsLive = selectedSession?.mode === "live_e2ee";
+
+  // Live classes fill the register by themselves; this pulls in the latest joins.
+  async function refreshRecords() {
+    const res = await fetch(`/api/courses/${courseId}/attendance`);
+    if (!res.ok) return;
+    const data = await res.json();
+    setRecords(data.records ?? []);
   }
 
   async function startLiveLecture() {
@@ -249,7 +274,8 @@ export function CourseAttendanceClient({
               <span>Live class</span>
             </h2>
             <p className="mt-0.5 text-xs text-muted">
-              Starts an encrypted live class and opens an attendance register.
+              Starts an encrypted live class and opens an attendance register. Students who join while signed in
+              are marked automatically (present, or late after 10 minutes), with their time in class.
             </p>
           </div>
 
@@ -310,6 +336,13 @@ export function CourseAttendanceClient({
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={refreshRecords}
+              className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-medium text-muted hover:text-ink"
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Refresh
+            </button>
             {sessions.map((s) => (
               <button
                 key={s.id}
@@ -334,12 +367,13 @@ export function CourseAttendanceClient({
                     <th className="px-4 py-3">Student</th>
                     <th className="px-4 py-3">Roll No</th>
                     <th className="px-4 py-3">Status</th>
+                    {selectedIsLive && <th className="px-4 py-3">Time in class</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
                   {students.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="px-4 py-6 text-center text-xs text-muted">
+                      <td colSpan={selectedIsLive ? 4 : 3} className="px-4 py-6 text-center text-xs text-muted">
                         No students enrolled in this course.
                       </td>
                     </tr>
@@ -374,6 +408,17 @@ export function CourseAttendanceClient({
                               )}
                             </div>
                           </td>
+                          {selectedIsLive && (
+                            <td className="px-4 py-3 text-xs text-muted">
+                              {(() => {
+                                const r = recordById.get(`${selectedSessionId}:${st.id}`);
+                                const mins = minutesInClass(r);
+                                if (mins === null) return "did not join";
+                                const joined = new Date(r!.joinedAt!).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                                return `${mins} min · last joined ${joined}`;
+                              })()}
+                            </td>
+                          )}
                         </tr>
                       );
                     })

@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { assignments, courseEnrollments, notifications } from "@/db/schema";
+import { assignments, courseEnrollments, courseFiles, notifications } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCourseAccess } from "@/lib/auth/course-access";
 import { containsMeetingKey, meetingKeyRejected } from "@/lib/meeting-key-guard";
+import { removeStoredFiles } from "@/lib/files";
 
 const createSchema = z.object({
   title: z.string().trim().min(2).max(160),
@@ -115,9 +116,14 @@ export async function DELETE(
   const assignmentId = searchParams.get("assignmentId");
   if (!assignmentId) return NextResponse.json({ error: "Missing assignmentId" }, { status: 400 });
 
+  const files = await db
+    .select({ storageKey: courseFiles.storageKey })
+    .from(courseFiles)
+    .where(and(eq(courseFiles.assignmentId, assignmentId), eq(courseFiles.courseId, courseId)));
   await db
     .delete(assignments)
     .where(and(eq(assignments.id, assignmentId), eq(assignments.courseId, courseId)));
+  await removeStoredFiles(files.map((f) => f.storageKey));
 
   return NextResponse.json({ deleted: true });
 }
